@@ -2,7 +2,8 @@
 
 Run the commands below from the repository root. The FastAPI backend reads
 metadata and processed transcripts from `data/metadata/` and `data/processed/`.
-See the root README for transcript preprocessing instructions.
+See [preprocessing/README.md](../preprocessing/README.md) for transcript
+preprocessing instructions.
 
 ## Set up and build
 
