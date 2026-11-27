@@ -62,6 +62,7 @@ class ProcessTranscriptsTests(unittest.TestCase):
                 "tapes",
                 "report",
                 "sentences",
+                "windows",
             ],
         )
         self.assertEqual(result["document_id"], "06052")

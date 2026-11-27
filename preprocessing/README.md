@@ -54,14 +54,15 @@ Each keyword's weight is its accumulated overlap, capped at 1.
 
 The output JSON contains:
 
-| Field         | Description                                                      |
-| ------------- | ---------------------------------------------------------------- |
-| `document_id` | Five-digit document ID.                                          |
-| `offset_unit` | Always `utf-16`.                                                 |
-| `metadata`    | Name of the metadata JSON file used.                             |
-| `tapes`       | Per-tape input filenames, transcript hash, and alignment report. |
-| `report`      | Combined tape and sentence counts, plus warnings.                |
-| `sentences`   | Sentences ordered by tape, with indices continuous per document. |
+| Field         | Description                                                         |
+| ------------- | ------------------------------------------------------------------- |
+| `document_id` | Five-digit document ID.                                             |
+| `offset_unit` | Always `utf-16`.                                                    |
+| `metadata`    | Name of the metadata JSON file used.                                |
+| `tapes`       | Per-tape input filenames, transcript hash, and alignment report.    |
+| `report`      | Combined tape and sentence counts, plus warnings.                   |
+| `sentences`   | Sentences ordered by tape, with indices continuous per document.    |
+| `windows`     | Sliding windows ordered by tape, with sentence ranges and keywords. |
 
 Each tape entry in `tapes` includes its tape number, source TXT/VTT filenames,
 a SHA-256 hash of the canonicalized transcript text, and a report containing:
@@ -97,3 +98,18 @@ Each sentence contains:
 | `tc_source`              | `matched`, `interpolated`, or `no_tokens`.                                           |
 | `matched_ratio`          | Fraction of sentence words in matching runs of at least three words.                 |
 | `keywords`               | Keywords overlapping at least 30% of the sentence, with `id`, `label`, and `weight`. |
+
+### Sliding windows
+
+The top-level `windows` array contains records grouped from consecutive
+sentence records within each tape. Windows target 175 words, stop at 200 words
+where sentence boundaries allow, and advance by approximately 50 words to
+create overlap. Sentence boundaries are preserved, so window sizes can vary
+slightly around the target. A sentence over 100 words is emitted alone and
+never combined with neighboring sentences.
+
+Each window includes a stable `segment_id`, its document and tape IDs, first
+and last timecodes and UTF-16 character offsets, the inclusive
+`sentence_range`, concatenated `window_text`, `word_count`, and the union of
+sentence keywords (deduplicated by keyword ID, retaining the greatest
+sentence weight).

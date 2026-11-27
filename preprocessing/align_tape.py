@@ -54,6 +54,11 @@ MIN_BLOCK = 3         # ignore matching runs shorter than this many words
 MIN_OVERLAP = 0.3     # a sentence must overlap a keyword segment by at least 30%
 WARN_MATCH_RATIO = 0.90 # minimum fraction of transcript words that must match a VTT word
 WARN_MAX_JUMP_S = 120.0 # maximum gap between consecutive sentences (seconds)
+# TODO: test multiple window size parameters
+WINDOW_TARGET_WORDS = 175
+WINDOW_MAX_WORDS = 200
+WINDOW_STEP_WORDS = 50
+LONG_SENTENCE_WORDS = 100
 
 # --------------------------------------------------------------------------
 # Reading and normalization
@@ -222,6 +227,92 @@ def longest_false_run(flags):
     return best
 
 
+def build_windows(sentences, document_id):
+    """Group consecutive sentences into overlapping, word-budgeted windows."""
+    windows = []
+    start = 0
+    while start < len(sentences):
+        first = sentences[start]
+        first_word_count = word_count(first["text"])
+        end = start
+        window_words = 0
+
+        if first_word_count > LONG_SENTENCE_WORDS:
+            end = start + 1
+            window_words = first_word_count
+        else:
+            while end < len(sentences):
+                sentence = sentences[end]
+                sentence_words = word_count(sentence["text"])
+                if end > start and sentence_words > LONG_SENTENCE_WORDS:
+                    break
+                if (
+                    end > start
+                    and window_words + sentence_words > WINDOW_MAX_WORDS
+                ):
+                    break
+                window_words += sentence_words
+                end += 1
+                if window_words >= WINDOW_TARGET_WORDS:
+                    break
+
+        grouped = sentences[start:end]
+        keyword_by_id = {}
+        for sentence in grouped:
+            for keyword in sentence.get("keywords", []):
+                keyword_id = keyword["id"]
+                existing = keyword_by_id.get(keyword_id)
+                if existing is None:
+                    keyword_by_id[keyword_id] = dict(keyword)
+                else:
+                    existing["weight"] = max(
+                        existing["weight"], keyword["weight"]
+                    )
+
+        window_number = len(windows) + 1
+        windows.append(
+            {
+                "segment_id": (
+                    f"{document_id}_{first['tape']}_seg_{window_number:03d}"
+                ),
+                "document_id": document_id,
+                "tape": first["tape"],
+                "start_tc": first["start_tc"],
+                "end_tc": grouped[-1]["end_tc"],
+                "start_char": first["start_char"],
+                "end_char": grouped[-1]["end_char"],
+                "sentence_range": [
+                    min(sentence["idx"] for sentence in grouped),
+                    max(sentence["idx"] for sentence in grouped),
+                ],
+                "window_text": " ".join(
+                    " ".join(sentence["text"].split()) for sentence in grouped
+                ),
+                "word_count": window_words,
+                "keywords": sorted(
+                    keyword_by_id.values(), key=lambda keyword: str(keyword["id"])
+                ),
+            }
+        )
+
+        if end == len(sentences):
+            break
+        if first_word_count > LONG_SENTENCE_WORDS:
+            start = end
+            continue
+
+        next_word = first["word_start"] + WINDOW_STEP_WORDS
+        next_start = start + 1
+        while (
+            next_start < end
+            and sentences[next_start]["word_start"] < next_word
+        ):
+            next_start += 1
+        start = min(next_start, end)
+
+    return windows
+
+
 def build(text, cues, kw_segments, tape, duration):
     t_tok, start, end, matched = align_tokens(text, cues)
     starts = [p for _, p in t_tok]
@@ -304,6 +395,7 @@ def process_transcripts(txt_paths, metadata_dir, output_dir, strict=False):
         metadata = json.loads(metadata_path.read_text(encoding="utf-8-sig"))
         tape_records = []
         document_sentences = []
+        document_windows = []
         document_warnings = []
         document_word_start = 0
 
@@ -322,7 +414,9 @@ def process_transcripts(txt_paths, metadata_dir, output_dir, strict=False):
                 sentence["idx"] += sentence_offset
                 sentence["word_start"] = document_word_start
                 document_word_start += word_count(sentence["text"])
+            windows = build_windows(sentences, document_id)
             document_sentences.extend(sentences)
+            document_windows.extend(windows)
 
             tape_warnings = report["warnings"]
             strict_warnings = strict_warnings or bool(tape_warnings)
@@ -351,6 +445,7 @@ def process_transcripts(txt_paths, metadata_dir, output_dir, strict=False):
                 "warnings": document_warnings,
             },
             "sentences": document_sentences,
+            "windows": document_windows,
         }
         out_path = output_dir / f"{document_id}.sentences.json"
         out_path.write_text(
