@@ -54,11 +54,30 @@ MIN_BLOCK = 3         # ignore matching runs shorter than this many words
 MIN_OVERLAP = 0.3     # a sentence must overlap a keyword segment by at least 30%
 WARN_MATCH_RATIO = 0.90 # minimum fraction of transcript words that must match a VTT word
 WARN_MAX_JUMP_S = 120.0 # maximum gap between consecutive sentences (seconds)
+
 # TODO: test multiple window size parameters
 WINDOW_TARGET_WORDS = 175
 WINDOW_MAX_WORDS = 200
 WINDOW_STEP_WORDS = 50
 LONG_SENTENCE_WORDS = 100
+
+GLINER_MODEL_NAME = "urchade/gliner_multi-v2.1"
+GLINER_LABELS = (
+    "location",
+    "camp",
+    "organization",
+    "person",
+    "date",
+)
+GLINER_THRESHOLD = 0.5
+ENTITY_TYPE_PREFIXES = {
+    "location": "LOC",
+    "camp": "CAMP",
+    "organization": "ORG",
+    "organisation": "ORG",
+    "person": "PER",
+    "date": "DATE",
+}
 
 # --------------------------------------------------------------------------
 # Reading and normalization
@@ -313,6 +332,63 @@ def build_windows(sentences, document_id):
     return windows
 
 
+def canonical_entity_key(label, surface):
+    """Create a stable type-prefixed key from an entity's normalized surface."""
+    prefix = ENTITY_TYPE_PREFIXES.get(label.casefold().strip())
+    if prefix is None or not isinstance(surface, str):
+        return None
+
+    slug = []
+    separator = False
+    for character in unicodedata.normalize("NFKD", surface).casefold():
+        if unicodedata.combining(character):
+            continue
+        if character.isalnum():
+            if separator and slug:
+                slug.append("_")
+            slug.append(character.upper())
+            separator = False
+        else:
+            separator = True
+
+    normalized_surface = "".join(slug)
+    if not normalized_surface:
+        return None
+    return f"{prefix}_{normalized_surface}"
+
+
+def load_gliner_model():
+    """Load the configured multilingual GLiNER model."""
+    try:
+        from gliner import GLiNER
+    except ImportError as error:
+        raise RuntimeError(
+            "GLiNER is required for entity extraction; install "
+            "preprocessing/requirements.txt"
+        ) from error
+    return GLiNER.from_pretrained(GLINER_MODEL_NAME)
+
+
+def add_window_entities(windows, model):
+    """Extract unique canonical entity keys for each window."""
+    for window in windows:
+        predictions = model.predict_entities(
+            window["window_text"],
+            list(GLINER_LABELS),
+            threshold=GLINER_THRESHOLD,
+        )
+        entity_ids = {
+            entity_id
+            for prediction in predictions
+            if (
+                entity_id := canonical_entity_key(
+                    prediction["label"], prediction["text"]
+                )
+            )
+        }
+        window["entity_ids"] = sorted(entity_ids)
+
+
 def build(text, cues, kw_segments, tape, duration):
     t_tok, start, end, matched = align_tokens(text, cues)
     starts = [p for _, p in t_tok]
@@ -367,7 +443,9 @@ def build(text, cues, kw_segments, tape, duration):
 
 
 # --------------------------------------------------------------------------
-def process_transcripts(txt_paths, metadata_dir, output_dir, strict=False):
+def process_transcripts(
+    txt_paths, metadata_dir, output_dir, strict=False, entity_model=None
+):
     grouped = {}
     for txt_path in sorted(txt_paths):
         match = re.match(r"^(?P<document_id>\d+)-(?P<tape>\d+)\.", txt_path.name)
@@ -386,6 +464,7 @@ def process_transcripts(txt_paths, metadata_dir, output_dir, strict=False):
 
     output_dir.mkdir(parents=True, exist_ok=True)
     strict_warnings = False
+    ner_model = entity_model
     for document_id, tape_paths in sorted(grouped.items()):
         metadata_path = metadata_dir / f"{int(document_id)}.json"
         if not metadata_path.is_file():
@@ -415,6 +494,10 @@ def process_transcripts(txt_paths, metadata_dir, output_dir, strict=False):
                 sentence["word_start"] = document_word_start
                 document_word_start += word_count(sentence["text"])
             windows = build_windows(sentences, document_id)
+            if windows:
+                if ner_model is None:
+                    ner_model = load_gliner_model()
+                add_window_entities(windows, ner_model)
             document_sentences.extend(sentences)
             document_windows.extend(windows)
 

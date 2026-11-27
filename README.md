@@ -22,6 +22,23 @@ pnpm build
 pnpm preview
 ```
 
+## Unit tests
+
+From the repository root, run the Python test suites after installing their
+dependencies as described in the backend and preprocessing READMEs:
+
+```sh
+python -m unittest discover -s backend -p 'test_*.py'
+python -m unittest discover -s preprocessing -p 'test_*.py'
+```
+
+Run the frontend unit tests from `frontend/`:
+
+```sh
+pnpm install
+pnpm test
+```
+
 ## Backend
 
 The FastAPI backend uses OpenSearch for testimony and transcript search. Start the

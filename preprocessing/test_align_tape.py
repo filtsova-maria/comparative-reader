@@ -6,6 +6,11 @@ from pathlib import Path
 from align_tape import process_transcripts
 
 
+class FakeEntityModel:
+    def predict_entities(self, text, labels, threshold):
+        return [{"label": "person", "text": "Joshua Degani"}]
+
+
 class ProcessTranscriptsTests(unittest.TestCase):
     def test_combines_sorted_tapes_into_processed_document_schema(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -45,6 +50,7 @@ class ProcessTranscriptsTests(unittest.TestCase):
                 transcript_paths,
                 metadata_dir,
                 output_dir,
+                entity_model=FakeEntityModel(),
             )
             result = json.loads(
                 (output_dir / "06052.sentences.json").read_text(
@@ -98,6 +104,10 @@ class ProcessTranscriptsTests(unittest.TestCase):
                 "matched_ratio",
                 "keywords",
             },
+        )
+        self.assertEqual(
+            [window["entity_ids"] for window in result["windows"]],
+            [["PER_JOSHUA_DEGANI"], ["PER_JOSHUA_DEGANI"]],
         )
 
 

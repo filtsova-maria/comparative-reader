@@ -1,7 +1,8 @@
 # Transcript preprocessing
 
 `align_tape.py` aligns transcript text with subtitle cue times and writes
-processed sentence data for the reader. Run it from the repository root.
+processed sentence and semantic-search window data for the reader. Run it from
+the repository root.
 
 ## Inputs and setup
 
@@ -12,9 +13,12 @@ you want to process:
 
 ```sh
 . venv/bin/activate
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -r preprocessing/requirements.txt
 python preprocessing/align_tape.py data/transcripts/*.txt
 ```
+
+Using the CPU PyTorch install for local development, install the matching PyTorch build instead for GPU processing.
 
 The script groups tapes by document ID, orders them numerically, and reads
 metadata from `data/metadata/<integer-document-id>.json`. A missing metadata
@@ -113,3 +117,21 @@ and last timecodes and UTF-16 character offsets, the inclusive
 `sentence_range`, concatenated `window_text`, `word_count`, and the union of
 sentence keywords (deduplicated by keyword ID, retaining the greatest
 sentence weight).
+
+### Entity extraction
+
+Each window's `entity_ids` are extracted with the multilingual
+`urchade/gliner_multi-v2.1` model using location, camp, organization, person,
+and date labels. The first run downloads the model from Hugging Face. IDs use
+stable type-prefixed keys generated from Unicode-normalized surface forms
+(for example, `LOC_BERLIN` or `PER_JOSHUA_DEGANI`); matching case, accents,
+and punctuation variants normalize to the same key. These are local canonical
+keys, not Wikidata identifiers or cross-language entity resolution.
+
+## Run unit tests
+
+From the repository root, with the preprocessing dependencies installed:
+
+```sh
+python -m unittest discover -s preprocessing -p 'test_*.py'
+```

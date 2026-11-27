@@ -1,0 +1,68 @@
+import unittest
+
+from align_tape import (
+    add_window_entities,
+    canonical_entity_key,
+)
+
+
+class FakeEntityModel:
+    def __init__(self, predictions):
+        self.predictions = predictions
+        self.calls = []
+
+    def predict_entities(self, text, labels, threshold):
+        self.calls.append((text, labels, threshold))
+        return self.predictions
+
+
+class EntityExtractionTests(unittest.TestCase):
+    def test_entity_keys_normalize_case_accents_and_punctuation(self):
+        self.assertEqual(
+            canonical_entity_key("location", "München, Germany"),
+            "LOC_MUNCHEN_GERMANY",
+        )
+        self.assertEqual(
+            canonical_entity_key("location", "MUNCHEN-GERMANY"),
+            "LOC_MUNCHEN_GERMANY",
+        )
+        self.assertEqual(
+            canonical_entity_key("person", "Joshua Degani"),
+            "PER_JOSHUA_DEGANI",
+        )
+        self.assertEqual(
+            canonical_entity_key("camp", "Auschwitz-Birkenau"),
+            "CAMP_AUSCHWITZ_BIRKENAU",
+        )
+        self.assertIsNone(canonical_entity_key("award", "Nobel Prize"))
+        self.assertIsNone(canonical_entity_key("person", "..."))
+
+    def test_adds_unique_type_prefixed_ids_from_gliner_predictions(self):
+        model = FakeEntityModel(
+            [
+                {"label": "location", "text": "München"},
+                {"label": "location", "text": "Munchen"},
+                {"label": "organization", "text": "Gestapo"},
+                {"label": "award", "text": "unknown label"},
+            ]
+        )
+        windows = [{"window_text": "They went to München."}]
+
+        add_window_entities(windows, model)
+
+        self.assertEqual(
+            windows[0]["entity_ids"],
+            ["LOC_MUNCHEN", "ORG_GESTAPO"],
+        )
+        self.assertEqual(model.calls[0][1], [
+            "location",
+            "camp",
+            "organization",
+            "person",
+            "date",
+        ])
+        self.assertEqual(model.calls[0][2], 0.5)
+
+
+if __name__ == "__main__":
+    unittest.main()
