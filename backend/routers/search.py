@@ -6,7 +6,9 @@ from opensearchpy import OpenSearch
 from backend.dependencies import get_client
 from backend.ids import normalize_id
 from backend.opensearch_backend import TESTIMONY_INDEX
-from backend.schemas import DocSearchResponse, TestimonySearchResult
+from backend.dependencies import get_embedding_model, get_ner_model
+from backend.semantic_index import SEMANTIC_INDEX, encode_query_text
+from backend.schemas import DocSearchResponse, TestimonySearchResult, SimilarSegmentsRequest, SimilarSegmentsResponse
 from backend.search import (
     build_document_search_query,
     build_testimony_search_queries,
@@ -14,6 +16,12 @@ from backend.search import (
     require_search_index,
     to_doc_hits,
 )
+from backend.semantic_search import (
+    build_similar_segments_query,
+    to_similar_document_groups,
+)
+from preprocessing.align_tape import extract_entity_ids
+
 
 router = APIRouter()
 
@@ -116,4 +124,48 @@ def search_in_testimony(
         total_sentences=total_sentences,
         hits=hits,
         truncated=total_sentences > len(hits),
+    )
+
+@router.post(
+    "/api/search/similar-segments",
+    response_model=SimilarSegmentsResponse,
+)
+def find_similar_segments(
+    req: SimilarSegmentsRequest,
+    client: OpenSearch = Depends(get_client),
+    embedder: Any = Depends(get_embedding_model),
+    ner: Any = Depends(get_ner_model),
+) -> SimilarSegmentsResponse:
+    require_search_index(client)
+
+    try:
+        query_vector = encode_query_text(embedder, req.text)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    entity_ids = extract_entity_ids(req.text, ner)
+    keyword_ids = req.source_keyword_ids
+
+    es_query = build_similar_segments_query(
+        query_vector=query_vector,
+        entity_ids=entity_ids,
+        keyword_ids=keyword_ids,
+        exclude_document_id=normalize_id(req.source_document_id),
+        target_language=req.target_language,
+        min_score=req.min_score,
+        limit_docs=req.limit_docs,
+        segments_per_doc=req.segments_per_doc,
+    )
+
+    response = client.search(index=SEMANTIC_INDEX, body=es_query)
+
+    groups = to_similar_document_groups(
+        response=response,
+        query_entity_ids=set(entity_ids),
+        query_keyword_ids=set(keyword_ids),
+    )
+
+    return SimilarSegmentsResponse(
+        total_documents=len(groups),
+        groups=groups,
+        query_entities=entity_ids,
     )

@@ -1,0 +1,95 @@
+import unittest
+from typing import Any, cast
+from unittest.mock import Mock
+
+from fastapi.testclient import TestClient
+from opensearchpy import OpenSearch
+
+from backend.dependencies import get_client, get_embedding_model, get_ner_model
+from backend.main import app
+from backend.semantic_index import EMBEDDING_DIMENSION
+
+
+class FakeEmbedder:
+    def encode(self, texts, **kwargs):
+        vector = [0.0] * EMBEDDING_DIMENSION
+        vector[0:2] = [3.0, 4.0]
+        return {"dense_vecs": [vector for _ in texts]}
+
+
+class FakeNer:
+    def predict_entities(self, text, labels, threshold):
+        return [{"label": "location", "text": "Berlin"}]
+
+
+def search_response() -> dict[str, Any]:
+    segment = {
+        "segment_id": "00017_1_seg_004",
+        "document_id": "00017",
+        "tape": 1,
+        "text": "We came to Berlin.",
+        "start_char": 120,
+        "end_char": 300,
+        "word_start": 42,
+        "start_tc": 10.0,
+        "end_tc": 20.0,
+        "sentence_start_idx": 3,
+        "sentence_end_idx": 5,
+        "entity_ids": ["LOC_BERLIN", "PER_X"],
+        "keywords": [{"id": 7, "label": "Arrival", "weight": 0.4}],
+    }
+    return {
+        "hits": {
+            "max_score": 1.8,
+            "hits": [
+                {
+                    "_score": 1.8,
+                    "_source": {"document_id": "00017"},
+                    "inner_hits": {
+                        "segments": {
+                            "hits": {"hits": [{"_score": 1.35, "_source": segment}]}
+                        }
+                    },
+                }
+            ]
+        }
+    }
+
+
+class SimilarSegmentsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.os = Mock()
+        self.os.indices.exists.return_value = True
+        self.os.search.return_value = search_response()
+        app.dependency_overrides[get_client] = lambda: cast(OpenSearch, self.os)
+        app.dependency_overrides[get_embedding_model] = lambda: FakeEmbedder()
+        app.dependency_overrides[get_ner_model] = lambda: FakeNer()
+        self.addCleanup(app.dependency_overrides.clear)
+        self.api = TestClient(app)
+
+    def post(self, **body):
+        return self.api.post(
+            "/api/search/similar-segments",
+            json={"source_document_id": "6052", "text": "They lived in Berlin.", **body},
+        )
+
+    def test_free_selection_is_normalized_tagged_and_excludes_source(self):
+        response = self.post(source_keyword_ids=[7])
+        self.assertEqual(response.status_code, 200)
+        query = self.os.search.call_args.kwargs["body"]
+        knn = query["query"]["bool"]["must"][0]["bool"]["should"][0]["knn"]["embedding"]
+        self.assertEqual(knn["vector"][:2], [0.6, 0.8])
+        self.assertEqual(
+            query["query"]["bool"]["must_not"], [{"term": {"document_id": "06052"}}]
+        )
+        self.os.get.assert_not_called()
+        self.assertEqual(response.json()["query_entities"], ["LOC_BERLIN"])
+        hit = response.json()["groups"][0]["segments"][0]
+        self.assertEqual(hit["anchor"], 42)
+        self.assertEqual(hit["matched_entities"], ["LOC_BERLIN"])
+        self.assertEqual(hit["matched_keyword_labels"], ["Arrival"])
+        self.assertEqual(hit["score"], 0.75)
+        self.assertEqual(response.json()["groups"][0]["max_score"], 1.0)
+
+if __name__ == "__main__":
+    unittest.main()
