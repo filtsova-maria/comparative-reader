@@ -6,6 +6,8 @@ import type {
     TestimonySearchResponse,
     TestimonySearchResult,
     SearchTestimonyParams,
+    SimilarSegmentsRequest,
+    SimilarSegmentsResponse,
     TestimonySummary,
 } from './types';
 
@@ -121,5 +123,21 @@ export async function getTestimonyData(
         `/api/testimonies/${encodeURIComponent(testimonyId)}/data`,
         'Failed to fetch testimony data',
         signal,
+    );
+}
+
+export async function findSimilarSegments(
+    request: SimilarSegmentsRequest,
+    signal?: AbortSignal,
+): Promise<SimilarSegmentsResponse> {
+    return fetchJson(
+        '/api/search/similar-segments',
+        'Failed to find similar excerpts',
+        signal,
+        {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(request),
+        },
     );
 }

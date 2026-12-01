@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/api/search/similar-segments': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find Similar Segments */
+        post: operations['find_similar_segments_api_search_similar_segments_post'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -197,6 +214,84 @@ export interface components {
             matched_ratio: number;
             /** Keywords */
             keywords: components['schemas']['Keyword'][];
+        };
+        /** SimilarDocumentGroup */
+        SimilarDocumentGroup: {
+            /** Document Id */
+            document_id: string;
+            /** Max Score */
+            max_score: number;
+            /** Segments */
+            segments: components['schemas']['SimilarSegmentHit'][];
+        };
+        /** SimilarSegmentHit */
+        SimilarSegmentHit: {
+            /** Segment Id */
+            segment_id: string;
+            /** Document Id */
+            document_id: string;
+            /** Tape */
+            tape: number;
+            /** Text */
+            text: string;
+            /** Score */
+            score: number;
+            /** Start Char */
+            start_char: number;
+            /** End Char */
+            end_char: number;
+            /**
+             * Anchor
+             * @default 0
+             */
+            anchor: number;
+            /** Start Tc */
+            start_tc?: number | null;
+            /** End Tc */
+            end_tc?: number | null;
+            /** Sentence Start Idx */
+            sentence_start_idx: number;
+            /** Sentence End Idx */
+            sentence_end_idx: number;
+            /** Matched Entities */
+            matched_entities?: string[];
+            /** Matched Keyword Labels */
+            matched_keyword_labels?: string[];
+        };
+        /** SimilarSegmentsRequest */
+        SimilarSegmentsRequest: {
+            /** Source Document Id */
+            source_document_id: string;
+            /** Text */
+            text: string;
+            /** Source Keyword Ids */
+            source_keyword_ids?: number[];
+            /** Target Language */
+            target_language?: string | null;
+            /**
+             * Min Score
+             * @default 0.45
+             */
+            min_score: number;
+            /**
+             * Limit Docs
+             * @default 15
+             */
+            limit_docs: number;
+            /**
+             * Segments Per Doc
+             * @default 3
+             */
+            segments_per_doc: number;
+        };
+        /** SimilarSegmentsResponse */
+        SimilarSegmentsResponse: {
+            /** Total Documents */
+            total_documents: number;
+            /** Groups */
+            groups: components['schemas']['SimilarDocumentGroup'][];
+            /** Query Entities */
+            query_entities: string[];
         };
         /** TestimonyBio */
         TestimonyBio: {
@@ -497,6 +592,39 @@ export interface operations {
                 };
                 content: {
                     'application/json': components['schemas']['DocSearchResponse'];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError'];
+                };
+            };
+        };
+    };
+    find_similar_segments_api_search_similar_segments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['SimilarSegmentsRequest'];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['SimilarSegmentsResponse'];
                 };
             };
             /** @description Validation Error */

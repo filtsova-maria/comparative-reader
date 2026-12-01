@@ -8,7 +8,9 @@ import {
 } from 'react';
 import { useSearchParams } from 'react-router';
 import {
+    buildReaderSearchParams,
     parseReaderUrl,
+    swapReaderDocuments as swapReaderDocumentsInUrl,
     withUpdatedReaderAnchor,
     withUpdatedReaderSearch,
     type ReaderRole,
@@ -19,6 +21,8 @@ interface ReaderUrlStateContextValue {
     state: ReaderUrlState;
     updateAnchor: (role: ReaderRole, anchor: number) => void;
     updateSearch: (role: ReaderRole, search: string) => void;
+    openTarget: (id: string, anchor: number, search?: string) => void;
+    swapDocuments: () => void;
 }
 
 const ReaderUrlStateContext = createContext<ReaderUrlStateContextValue | null>(
@@ -65,10 +69,34 @@ function useReaderUrlStateController(): ReaderUrlStateContextValue {
         [setSearchParams],
     );
 
+    const openTarget = useCallback(
+        (id: string, anchor: number, search = '') => {
+            const next = buildReaderSearchParams(
+                searchParamsRef.current,
+                'target',
+                { id, anchor, search },
+            );
+            searchParamsRef.current = next;
+            setSearchParams(next);
+        },
+        [setSearchParams],
+    );
+    const swapDocuments = useCallback(() => {
+        const next = swapReaderDocumentsInUrl(searchParamsRef.current);
+        if (!next) {
+            return;
+        }
+
+        searchParamsRef.current = next;
+        setSearchParams(next);
+    }, [setSearchParams]);
+
     return {
         state: parseReaderUrl(searchParams),
         updateAnchor,
         updateSearch,
+        openTarget,
+        swapDocuments,
     };
 }
 

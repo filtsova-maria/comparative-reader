@@ -3,12 +3,14 @@ import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { Link } from 'react-router';
 import { buildBrowsePath, type ReaderRole } from '../readerUrl';
+import { BookmarkToggle } from './BookmarkToggle';
 
 interface DocumentPaneHeaderProps {
     title?: string;
     documentId: string;
     role: ReaderRole;
     browseSearch: string;
+    anchor: number;
     search: string;
     onSearchChange: (value: string) => void;
     showTargetPicker: boolean;
@@ -44,6 +46,7 @@ export const DocumentPaneHeader = ({
     documentId,
     role,
     browseSearch,
+    anchor,
     search,
     onSearchChange,
     showTargetPicker,
@@ -115,6 +118,14 @@ export const DocumentPaneHeader = ({
                         browseLabel={secondaryBrowseLabel}
                     />
                 </div>
+            )}
+            {role === 'target' && (
+                <BookmarkToggle
+                    documentId={documentId}
+                    title={title ?? documentId}
+                    anchor={anchor}
+                    search={search}
+                />
             )}
         </header>
     );

@@ -3,6 +3,7 @@ import {
     buildReaderSearchParams,
     parseDocumentAnchor,
     parseReaderUrl,
+    swapReaderDocuments,
     withUpdatedReaderAnchor,
     withUpdatedReaderSearch,
 } from '../readerUrl';
@@ -47,6 +48,28 @@ describe('buildReaderSearchParams', () => {
         expect(updated.get('t')).toBe('other');
         expect(updated.get('filter')).toBe('English');
         expect(updated.has('sel')).toBe(false);
+    });
+});
+
+describe('swapReaderDocuments', () => {
+    it('swaps document ids, anchors, and searches while preserving other parameters', () => {
+        const swapped = swapReaderDocuments(
+            new URLSearchParams(
+                's=source&sa=12&sq=source%20search&t=target&ta=34&tq=target%20search&sel=3&filter=English',
+            ),
+        );
+
+        expect(swapped).toEqual(
+            new URLSearchParams(
+                's=target&sa=34&sq=target+search&t=source&ta=12&tq=source+search&filter=English',
+            ),
+        );
+    });
+
+    it('does nothing when no target document is open', () => {
+        expect(
+            swapReaderDocuments(new URLSearchParams('s=source&sa=12')),
+        ).toBeNull();
     });
 });
 

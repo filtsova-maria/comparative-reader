@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ListTestimonyParams, SearchTestimonyParams } from './types';
 import {
     countTestimonies,
+    findSimilarSegments,
     getTestimonyData,
     getTestimonyMetadata,
     listLanguages,
@@ -108,5 +109,31 @@ export function useTestimonySearch(id: string, search: string) {
         queryKey: ['testimony-search', id, search] as const,
         queryFn: ({ signal }) => searchWithinTestimony(id, search, signal),
         enabled: Boolean(id && search),
+    });
+}
+
+export function useSimilarSegments(
+    sourceDocumentId: string,
+    text: string,
+    sourceKeywordIds: number[],
+) {
+    return useQuery({
+        queryKey: [
+            'similar-segments',
+            sourceDocumentId,
+            text,
+            sourceKeywordIds,
+        ] as const,
+        queryFn: ({ signal }) =>
+            findSimilarSegments(
+                {
+                    source_document_id: sourceDocumentId,
+                    text,
+                    source_keyword_ids: sourceKeywordIds,
+                },
+                signal,
+            ),
+        enabled: Boolean(sourceDocumentId && text.length >= 3),
+        staleTime: Infinity,
     });
 }

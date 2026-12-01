@@ -18,3 +18,12 @@ export type TestimonySentence = components['schemas']['Sentence'];
 export type TestimonyKeyword = components['schemas']['Keyword'];
 export type TestimonyMetadata =
     operations['get_testimony_metadata_api_testimonies__testimony_id__get']['responses']['200']['content']['application/json'];
+export type SimilarSegmentsRequest = Omit<
+    components['schemas']['SimilarSegmentsRequest'],
+    'min_score' | 'limit_docs' | 'segments_per_doc'
+>;
+export type SimilarSegmentsResponse =
+    components['schemas']['SimilarSegmentsResponse'];
+export type SimilarSegmentHit = components['schemas']['SimilarSegmentHit'];
+export type SimilarDocumentGroup =
+    components['schemas']['SimilarDocumentGroup'];

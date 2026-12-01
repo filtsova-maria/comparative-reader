@@ -1,21 +1,21 @@
 import { useMemo } from 'react';
-import type { TestimonyData, TestimonySearchResponse } from '../api/types';
+import type { SimilarSegmentHit, TestimonyData } from '../api/types';
 import type { ReaderRole } from '../readerUrl';
 import { DocumentText } from './DocumentText';
 import { TapeFooter } from './TapeFooter';
-import { buildDocumentLayout } from './documentModel';
+import {
+    buildDocumentLayout,
+    buildExcerptHighlights,
+    type DocumentTextHit,
+} from './documentModel';
 import { useDocumentPosition } from './useDocumentPosition';
-
-type SearchHit = Pick<
-    TestimonySearchResponse['hits'][number],
-    'idx' | 'ranges'
->;
 
 interface TestimonyDocumentProps {
     data: TestimonyData;
     anchor: number;
     role: ReaderRole;
-    searchHits?: SearchHit[];
+    searchHits?: DocumentTextHit[];
+    highlightedExcerpt?: SimilarSegmentHit;
     onAnchorChange: (anchor: number) => void;
 }
 
@@ -24,11 +24,23 @@ export const TestimonyDocument = ({
     anchor,
     role,
     searchHits,
+    highlightedExcerpt,
     onAnchorChange,
 }: TestimonyDocumentProps) => {
     const layout = useMemo(
         () => buildDocumentLayout(data.sentences),
         [data.sentences],
+    );
+    const excerptHighlights = useMemo(
+        () =>
+            highlightedExcerpt
+                ? buildExcerptHighlights(data.sentences, highlightedExcerpt)
+                : [],
+        [data.sentences, highlightedExcerpt],
+    );
+    const textHits = useMemo(
+        () => [...(searchHits ?? []), ...excerptHighlights],
+        [excerptHighlights, searchHits],
     );
     const { containerRef, currentPosition, updateCurrentPosition } =
         useDocumentPosition({
@@ -44,13 +56,13 @@ export const TestimonyDocument = ({
     return (
         <div
             ref={containerRef}
-            className="relative flex h-[calc(100vh-12rem)] flex-col overflow-y-auto leading-[1.65] text-lg"
+            className="relative flex h-[calc(100vh-12rem)] min-h-0 flex-col overflow-y-auto leading-[1.65] text-lg lg:h-full lg:flex-1"
             onScroll={updateCurrentPosition}
         >
             <DocumentText
                 layout={layout}
                 idPrefix={role}
-                searchHits={searchHits}
+                searchHits={textHits}
             />
             {currentPosition && (
                 <TapeFooter

@@ -1,4 +1,4 @@
-import type { TestimonySentence } from '../api/types';
+import type { Range, SimilarSegmentHit, TestimonySentence } from '../api/types';
 
 export interface IndexedWord {
     kind: 'word';
@@ -13,12 +13,68 @@ export type TranscriptPart = string | IndexedWord;
 export interface TranscriptSegment {
     idx: number;
     dividerBefore: boolean;
+    keywords: TestimonySentence['keywords'];
     parts: TranscriptPart[];
 }
 
 export interface DocumentLayout {
     segments: TranscriptSegment[];
     words: IndexedWord[];
+}
+
+export interface DocumentTextHit {
+    idx: number;
+    ranges: Range[];
+}
+
+function utf16Offset(text: string, codePointOffset: number): number {
+    return Array.from(text).slice(0, codePointOffset).join('').length;
+}
+
+export function buildExcerptHighlights(
+    sentences: TestimonySentence[],
+    hit: Pick<
+        SimilarSegmentHit,
+        | 'tape'
+        | 'start_char'
+        | 'end_char'
+        | 'sentence_start_idx'
+        | 'sentence_end_idx'
+    >,
+): DocumentTextHit[] {
+    return sentences.flatMap((sentence) => {
+        if (
+            sentence.tape !== hit.tape ||
+            sentence.idx < hit.sentence_start_idx ||
+            sentence.idx > hit.sentence_end_idx
+        ) {
+            return [];
+        }
+
+        const start = Math.max(hit.start_char, sentence.start_char);
+        const end = Math.min(hit.end_char, sentence.end_char);
+        if (start >= end) {
+            return [];
+        }
+
+        return [
+            {
+                idx: sentence.idx,
+                ranges: [
+                    {
+                        start: utf16Offset(
+                            sentence.text,
+                            start - sentence.start_char,
+                        ),
+                        end: utf16Offset(
+                            sentence.text,
+                            end - sentence.start_char,
+                        ),
+                    },
+                ],
+            },
+        ];
+    });
 }
 
 export function buildDocumentLayout(
@@ -59,7 +115,12 @@ export function buildDocumentLayout(
             previousTape !== undefined && sentence.tape !== previousTape;
         previousTape = sentence.tape;
 
-        return { idx: sentence.idx, dividerBefore, parts };
+        return {
+            idx: sentence.idx,
+            dividerBefore,
+            keywords: sentence.keywords,
+            parts,
+        };
     });
 
     return { segments, words };

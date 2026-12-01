@@ -19,7 +19,7 @@ export const HighlightedText = ({ text, ranges }: HighlightedTextProps) => {
         }
         if (end > start) {
             parts.push(
-                <mark key={`${start}-${end}-${index}`}>
+                <mark key={`${start}-${end}-${index}`} className="bg-blue-200">
                     {text.slice(start, end)}
                 </mark>,
             );

@@ -42,9 +42,25 @@ describe('DocumentText', () => {
             />,
         );
 
-        expect(markup.match(/<mark>/g)).toHaveLength(2);
-        expect(markup.match(/<mark>he<\/mark>/g)).toHaveLength(2);
+        expect(markup.match(/<mark class="bg-blue-200">/g)).toHaveLength(2);
+        expect(
+            markup.match(/<mark class="bg-blue-200">he<\/mark>/g),
+        ).toHaveLength(2);
         expect(markup).toContain('data-word-index="1"');
         expect(markup).toContain('data-word-index="2"');
+        expect(markup).not.toContain('<mark class="bg-blue-200"> </mark>');
+    });
+
+    it('highlights spaces within a continuous excerpt range', () => {
+        const layout = buildDocumentLayout([sentence(4, 'one two')]);
+        const markup = renderToStaticMarkup(
+            <DocumentText
+                layout={layout}
+                idPrefix="source"
+                searchHits={[{ idx: 4, ranges: [{ start: 0, end: 7 }] }]}
+            />,
+        );
+
+        expect(markup).toContain('<mark class="bg-blue-200"> </mark>');
     });
 });

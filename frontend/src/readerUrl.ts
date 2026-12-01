@@ -65,6 +65,18 @@ export function buildReaderSearchParams(
     return next;
 }
 
+export function swapReaderDocuments(
+    current: URLSearchParams,
+): URLSearchParams | null {
+    const { source, target } = parseReaderUrl(current);
+    if (!target.id) {
+        return null;
+    }
+
+    const next = buildReaderSearchParams(current, 'source', target);
+    return buildReaderSearchParams(next, 'target', source);
+}
+
 export function withUpdatedReaderAnchor(
     current: URLSearchParams,
     role: ReaderRole,

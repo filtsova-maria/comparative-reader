@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { TestimonySentence } from '../api/types';
-import { buildDocumentLayout, formatTimecode } from './documentModel';
+import {
+    buildDocumentLayout,
+    buildExcerptHighlights,
+    formatTimecode,
+} from './documentModel';
 
 function sentence(
     idx: number,
@@ -64,5 +68,36 @@ describe('formatTimecode', () => {
     it('formats seconds as minutes and seconds', () => {
         expect(formatTimecode(1829.9)).toBe('30:29');
         expect(formatTimecode(5)).toBe('00:05');
+    });
+});
+
+describe('buildExcerptHighlights', () => {
+    it('highlights a matching excerpt across sentence boundaries', () => {
+        const sentences = [
+            {
+                ...sentence(0, 1, 'a 😀 home', 0, 1, 0),
+                start_char: 10,
+                end_char: 18,
+            },
+            {
+                ...sentence(1, 1, 'Next.', 1, 2, 3),
+                start_char: 19,
+                end_char: 24,
+            },
+            sentence(2, 2, 'Other tape', 2, 3, 5),
+        ];
+
+        expect(
+            buildExcerptHighlights(sentences, {
+                tape: 1,
+                start_char: 12,
+                end_char: 24,
+                sentence_start_idx: 0,
+                sentence_end_idx: 1,
+            }),
+        ).toEqual([
+            { idx: 0, ranges: [{ start: 2, end: 9 }] },
+            { idx: 1, ranges: [{ start: 0, end: 5 }] },
+        ]);
     });
 });

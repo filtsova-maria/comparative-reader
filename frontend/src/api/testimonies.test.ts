@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { countTestimonies, listTestimonyMetadata } from './testimonies';
+import {
+    countTestimonies,
+    findSimilarSegments,
+    listTestimonyMetadata,
+} from './testimonies';
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -43,5 +47,31 @@ describe('countTestimonies', () => {
             '/api/testimonies/count?language=English&excluded_ids=1',
             { signal: undefined },
         );
+    });
+});
+
+describe('findSimilarSegments', () => {
+    it('sends metadata keyword IDs with the comparison text', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValue(new Response('{}', { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await findSimilarSegments({
+            source_document_id: '6052',
+            text: 'They lived in Berlin.',
+            source_keyword_ids: [7],
+        });
+
+        expect(fetchMock).toHaveBeenCalledWith('/api/search/similar-segments', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                source_document_id: '6052',
+                text: 'They lived in Berlin.',
+                source_keyword_ids: [7],
+            }),
+            signal: undefined,
+        });
     });
 });
