@@ -64,7 +64,7 @@ The output JSON contains:
 | `offset_unit` | Always `utf-16`.                                                    |
 | `metadata`    | Name of the metadata JSON file used.                                |
 | `tapes`       | Per-tape input filenames, transcript hash, and alignment report.    |
-| `report`      | Combined tape and sentence counts, plus warnings.                   |
+| `report`      | Combined tape, sentence, and window counts, plus warnings.          |
 | `sentences`   | Sentences ordered by tape, with indices continuous per document.    |
 | `windows`     | Sliding windows ordered by tape, with sentence ranges and keywords. |
 
@@ -76,6 +76,7 @@ a SHA-256 hash of the canonicalized transcript text, and a report containing:
 | `token_match_ratio`                 | Fraction of transcript words matched to VTT words.                |
 | `longest_unmatched_run_words`       | Longest consecutive run of unmatched words.                       |
 | `sentences`                         | Number of sentences on the tape.                                  |
+| `windows`                           | Number of semantic-search windows on the tape.                    |
 | `sentences_first_word_interpolated` | Sentences whose first word's time was interpolated.               |
 | `sentences_without_words`           | Wordless sentences.                                               |
 | `sentences_with_keywords`           | Sentences with at least one keyword.                              |
@@ -109,7 +110,7 @@ The top-level `windows` array contains records grouped from consecutive
 sentence records within each tape. Windows target 175 words, stop at 200 words
 where sentence boundaries allow, and advance by approximately 50 words to
 create overlap. Sentence boundaries are preserved, so window sizes can vary
-slightly around the target. A sentence over 100 words is emitted alone and
+slightly around the target. A sentence over 150 words is emitted alone and
 never combined with neighboring sentences.
 
 Each window includes a stable `segment_id`, its document and tape IDs, first

@@ -87,7 +87,11 @@ class ProcessTranscriptsTests(unittest.TestCase):
         )
         self.assertEqual(
             result["report"],
-            {"tapes": 2, "sentences": 2, "warnings": []},
+            {"tapes": 2, "sentences": 2, "windows": 2, "warnings": []},
+        )
+        self.assertEqual(
+            [tape["report"]["windows"] for tape in result["tapes"]],
+            [1, 1],
         )
         self.assertEqual(
             set(result["sentences"][0]),

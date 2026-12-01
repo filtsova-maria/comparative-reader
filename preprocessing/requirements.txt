@@ -1,2 +1,4 @@
 numpy
 gliner==0.2.30
+FlagEmbedding==1.4.2
+tqdm

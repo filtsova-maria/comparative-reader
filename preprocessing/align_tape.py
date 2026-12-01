@@ -24,18 +24,21 @@ JSON contains per-tape source files, hashes and reports, plus sentences with
 indices continuous across tapes. Use ``--strict`` to exit with status 2 when
 any report contains warnings; outputs are still written.
 """
+
 import argparse
 import hashlib
 import html
 import json
 import re
 import sys
+import time
 import unicodedata
 from bisect import bisect_left
 from difflib import SequenceMatcher
 from pathlib import Path
 
 import numpy as np
+from tqdm import tqdm
 
 REPO_DIR = Path(__file__).resolve().parents[1]
 if str(REPO_DIR) not in sys.path:
@@ -45,21 +48,23 @@ from backend.anchors import word_count
 from backend.ids import normalize_id
 
 TOK = re.compile(r"\w+", re.UNICODE)
-TAG = re.compile(r"<[^>]*>") # strip HTML tags from VTT text
+TAG = re.compile(r"<[^>]*>")  # strip HTML tags from VTT text
 # One sentence inside a single line: ends at . ! ? … (plus closing quotes or
 # brackets) followed by whitespace/end of line, or at the end of the line.
 SENT = re.compile(r"\S.*?(?:[.!?…]+[\"'”’)\]]*(?=\s|$)|$)")
 
-MIN_BLOCK = 3         # ignore matching runs shorter than this many words
-MIN_OVERLAP = 0.3     # a sentence must overlap a keyword segment by at least 30%
-WARN_MATCH_RATIO = 0.90 # minimum fraction of transcript words that must match a VTT word
-WARN_MAX_JUMP_S = 120.0 # maximum gap between consecutive sentences (seconds)
+MIN_BLOCK = 3  # ignore matching runs shorter than this many words
+MIN_OVERLAP = 0.3  # a sentence must overlap a keyword segment by at least 30%
+WARN_MATCH_RATIO = (
+    0.90  # minimum fraction of transcript words that must match a VTT word
+)
+WARN_MAX_JUMP_S = 120.0  # maximum gap between consecutive sentences (seconds)
 
-# TODO: test multiple window size parameters
-WINDOW_TARGET_WORDS = 175
-WINDOW_MAX_WORDS = 200
-WINDOW_STEP_WORDS = 50
-LONG_SENTENCE_WORDS = 100
+WINDOW_TARGET_WORDS = 200
+WINDOW_MAX_WORDS = 300
+WINDOW_OVERLAP = 0.25
+WINDOW_STEP_WORDS = int(WINDOW_TARGET_WORDS * (1 - WINDOW_OVERLAP))
+LONG_SENTENCE_WORDS = 150
 
 GLINER_MODEL_NAME = "urchade/gliner_multi-v2.1"
 GLINER_LABELS = (
@@ -78,6 +83,7 @@ ENTITY_TYPE_PREFIXES = {
     "person": "PER",
     "date": "DATE",
 }
+
 
 # --------------------------------------------------------------------------
 # Reading and normalization
@@ -114,7 +120,7 @@ def parse_vtt(v: str):
         for i, line in enumerate(lines):
             if "-->" in line:
                 a, b = (p.strip().split()[0] for p in line.split("-->"))
-                text = html.unescape(TAG.sub("", " ".join(lines[i + 1:])))
+                text = html.unescape(TAG.sub("", " ".join(lines[i + 1 :])))
                 cues.append((ts(a), ts(b), text))
                 break
     cues.sort(key=lambda c: c[0])
@@ -204,7 +210,9 @@ def align_tokens(text, cues):
     start = np.full(n, np.nan)
     end = np.full(n, np.nan)
     matched = np.zeros(n, dtype=bool)
-    for ti, ci, size in SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
+    for ti, ci, size in SequenceMatcher(
+        None, a, b, autojunk=False
+    ).get_matching_blocks():
         if size < MIN_BLOCK:
             continue
         for k in range(size):
@@ -246,8 +254,19 @@ def longest_false_run(flags):
     return best
 
 
-def build_windows(sentences, document_id):
+def build_windows(
+    sentences,
+    document_id,
+    target_words=WINDOW_TARGET_WORDS,
+    max_words=WINDOW_MAX_WORDS,
+    step_words=WINDOW_STEP_WORDS,
+    long_sentence_words=LONG_SENTENCE_WORDS,
+):
     """Group consecutive sentences into overlapping, word-budgeted windows."""
+    if not 0 < step_words <= target_words <= max_words:
+        raise ValueError(
+            "Window sizes must satisfy 0 < step_words <= target_words <= max_words"
+        )
     windows = []
     start = 0
     while start < len(sentences):
@@ -256,23 +275,20 @@ def build_windows(sentences, document_id):
         end = start
         window_words = 0
 
-        if first_word_count > LONG_SENTENCE_WORDS:
+        if first_word_count > long_sentence_words:
             end = start + 1
             window_words = first_word_count
         else:
             while end < len(sentences):
                 sentence = sentences[end]
                 sentence_words = word_count(sentence["text"])
-                if end > start and sentence_words > LONG_SENTENCE_WORDS:
+                if end > start and sentence_words > long_sentence_words:
                     break
-                if (
-                    end > start
-                    and window_words + sentence_words > WINDOW_MAX_WORDS
-                ):
+                if end > start and window_words + sentence_words > max_words:
                     break
                 window_words += sentence_words
                 end += 1
-                if window_words >= WINDOW_TARGET_WORDS:
+                if window_words >= target_words:
                     break
 
         grouped = sentences[start:end]
@@ -284,9 +300,7 @@ def build_windows(sentences, document_id):
                 if existing is None:
                     keyword_by_id[keyword_id] = dict(keyword)
                 else:
-                    existing["weight"] = max(
-                        existing["weight"], keyword["weight"]
-                    )
+                    existing["weight"] = max(existing["weight"], keyword["weight"])
 
         window_number = len(windows) + 1
         windows.append(
@@ -299,6 +313,7 @@ def build_windows(sentences, document_id):
                 "start_tc": first["start_tc"],
                 "end_tc": grouped[-1]["end_tc"],
                 "start_char": first["start_char"],
+                "word_start": first["word_start"],
                 "end_char": grouped[-1]["end_char"],
                 "sentence_range": [
                     min(sentence["idx"] for sentence in grouped),
@@ -316,16 +331,13 @@ def build_windows(sentences, document_id):
 
         if end == len(sentences):
             break
-        if first_word_count > LONG_SENTENCE_WORDS:
+        if first_word_count > long_sentence_words:
             start = end
             continue
 
-        next_word = first["word_start"] + WINDOW_STEP_WORDS
+        next_word = first["word_start"] + step_words
         next_start = start + 1
-        while (
-            next_start < end
-            and sentences[next_start]["word_start"] < next_word
-        ):
+        while next_start < end and sentences[next_start]["word_start"] < next_word:
             next_start += 1
         start = min(next_start, end)
 
@@ -369,15 +381,19 @@ def load_gliner_model():
     return GLiNER.from_pretrained(GLINER_MODEL_NAME)
 
 
-def add_window_entities(windows, model):
-    """Extract unique canonical entity keys for each window."""
-    for window in windows:
-        predictions = model.predict_entities(
-            window["window_text"],
-            list(GLINER_LABELS),
-            threshold=GLINER_THRESHOLD,
-        )
-        entity_ids = {
+def extract_entity_ids(text, model):
+    """Return sorted unique canonical entity keys found in ``text``.
+
+    Shared by preprocessing and the similar-segments API so that query-time
+    entities use exactly the same keys as the indexed windows.
+    """
+    predictions = model.predict_entities(
+        text,
+        list(GLINER_LABELS),
+        threshold=GLINER_THRESHOLD,
+    )
+    return sorted(
+        {
             entity_id
             for prediction in predictions
             if (
@@ -386,7 +402,13 @@ def add_window_entities(windows, model):
                 )
             )
         }
-        window["entity_ids"] = sorted(entity_ids)
+    )
+
+
+def add_window_entities(windows, model):
+    """Extract unique canonical entity keys for each window."""
+    for window in windows:
+        window["entity_ids"] = extract_entity_ids(window["window_text"], model)
 
 
 def build(text, cues, kw_segments, tape, duration):
@@ -407,27 +429,33 @@ def build(text, cues, kw_segments, tape, duration):
         else:
             tc, etc = float(start[i]), float(end[j])
             source = "matched" if matched[i] else "interpolated"
-            ratio = float(matched[i:j + 1].mean())
-        sentences.append({
-            "idx": len(sentences),
-            "tape": tape,
-            "start_char": off(a),
-            "end_char": off(b),
-            "text": text[a:b],
-            "start_tc": round(tc, 2),
-            "end_tc": round(etc, 2),
-            "tc_source": source,
-            "matched_ratio": round(ratio, 2),
-            "keywords": keywords_for(tc, etc, kw_segments),
-        })
+            ratio = float(matched[i : j + 1].mean())
+        sentences.append(
+            {
+                "idx": len(sentences),
+                "tape": tape,
+                "start_char": off(a),
+                "end_char": off(b),
+                "text": text[a:b],
+                "start_tc": round(tc, 2),
+                "end_tc": round(etc, 2),
+                "tc_source": source,
+                "matched_ratio": round(ratio, 2),
+                "keywords": keywords_for(tc, etc, kw_segments),
+            }
+        )
 
     tcs = [s["start_tc"] for s in sentences]
     report = {
         "token_match_ratio": round(float(matched.mean()), 4),
         "longest_unmatched_run_words": longest_false_run(matched),
         "sentences": len(sentences),
-        "sentences_first_word_interpolated": sum(s["tc_source"] == "interpolated" for s in sentences),
-        "sentences_without_words": sum(s["tc_source"] == "no_tokens" for s in sentences),
+        "sentences_first_word_interpolated": sum(
+            s["tc_source"] == "interpolated" for s in sentences
+        ),
+        "sentences_without_words": sum(
+            s["tc_source"] == "no_tokens" for s in sentences
+        ),
         "sentences_with_keywords": sum(bool(s["keywords"]) for s in sentences),
         "max_jump_s": round(max((y - x for x, y in zip(tcs, tcs[1:])), default=0.0), 2),
         "last_end_tc": sentences[-1]["end_tc"] if sentences else None,
@@ -435,17 +463,27 @@ def build(text, cues, kw_segments, tape, duration):
     }
     warnings = []
     if report["token_match_ratio"] < WARN_MATCH_RATIO:
-        warnings.append(f"token match ratio {report['token_match_ratio']:.2f} < {WARN_MATCH_RATIO}")
+        warnings.append(
+            f"token match ratio {report['token_match_ratio']:.2f} < {WARN_MATCH_RATIO}"
+        )
     if report["max_jump_s"] > WARN_MAX_JUMP_S:
-        warnings.append(f"gap of {report['max_jump_s']} s between consecutive sentences")
+        warnings.append(
+            f"gap of {report['max_jump_s']} s between consecutive sentences"
+        )
     report["warnings"] = warnings
     return sentences, report
 
 
 # --------------------------------------------------------------------------
 def process_transcripts(
-    txt_paths, metadata_dir, output_dir, strict=False, entity_model=None
+    txt_paths,
+    metadata_dir,
+    output_dir,
+    strict=False,
+    entity_model=None,
+    window_options=None,
 ):
+    window_options = window_options or {}
     grouped = {}
     for txt_path in sorted(txt_paths):
         match = re.match(r"^(?P<document_id>\d+)-(?P<tape>\d+)\.", txt_path.name)
@@ -465,7 +503,12 @@ def process_transcripts(
     output_dir.mkdir(parents=True, exist_ok=True)
     strict_warnings = False
     ner_model = entity_model
-    for document_id, tape_paths in sorted(grouped.items()):
+    for document_id, tape_paths in tqdm(
+        sorted(grouped.items()),
+        desc="Aligning documents",
+        unit="document",
+        file=sys.stderr,
+    ):
         metadata_path = metadata_dir / f"{int(document_id)}.json"
         if not metadata_path.is_file():
             raise FileNotFoundError(
@@ -478,7 +521,13 @@ def process_transcripts(
         document_warnings = []
         document_word_start = 0
 
-        for tape, txt_path in sorted(tape_paths.items()):
+        for tape, txt_path in tqdm(
+            sorted(tape_paths.items()),
+            desc=f"{document_id} tapes",
+            unit="tape",
+            leave=False,
+            file=sys.stderr,
+        ):
             vtt_path = txt_path.with_suffix(".vtt")
             if not vtt_path.is_file():
                 raise FileNotFoundError(f"VTT subtitles not found: {vtt_path}")
@@ -493,11 +542,12 @@ def process_transcripts(
                 sentence["idx"] += sentence_offset
                 sentence["word_start"] = document_word_start
                 document_word_start += word_count(sentence["text"])
-            windows = build_windows(sentences, document_id)
+            windows = build_windows(sentences, document_id, **window_options)
             if windows:
                 if ner_model is None:
                     ner_model = load_gliner_model()
                 add_window_entities(windows, ner_model)
+            report["windows"] = len(windows)
             document_sentences.extend(sentences)
             document_windows.extend(windows)
 
@@ -509,9 +559,7 @@ def process_transcripts(
             tape_records.append(
                 {
                     "tape": tape,
-                    "text_sha256": hashlib.sha256(
-                        text.encode("utf-8")
-                    ).hexdigest(),
+                    "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
                     "source": {"txt": txt_path.name, "vtt": vtt_path.name},
                     "report": report,
                 }
@@ -525,6 +573,7 @@ def process_transcripts(
             "report": {
                 "tapes": len(tape_records),
                 "sentences": len(document_sentences),
+                "windows": len(document_windows),
                 "warnings": document_warnings,
             },
             "sentences": document_sentences,
@@ -547,22 +596,50 @@ def process_transcripts(
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("txt", type=Path, nargs="+", help="transcript TXT files (for example: data/transcripts/*.txt)")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "txt",
+        type=Path,
+        nargs="+",
+        help="transcript TXT files (for example: data/transcripts/*.txt)",
+    )
     ap.add_argument("--metadata-dir", type=Path, default=Path("data/metadata"))
     ap.add_argument("--out-dir", type=Path, default=Path("data/processed"))
-    ap.add_argument("--strict", action="store_true", help="exit with status 2 when there are warnings")
+    ap.add_argument(
+        "--strict",
+        action="store_true",
+        help="exit with status 2 when there are warnings",
+    )
+    ap.add_argument("--window-target-words", type=int, default=WINDOW_TARGET_WORDS)
+    ap.add_argument("--window-max-words", type=int, default=WINDOW_MAX_WORDS)
+    ap.add_argument("--window-step-words", type=int, default=WINDOW_STEP_WORDS)
+    ap.add_argument("--long-sentence-words", type=int, default=LONG_SENTENCE_WORDS)
     args = ap.parse_args()
 
+    started_at = time.perf_counter()
     try:
         exit_code = process_transcripts(
             args.txt,
             args.metadata_dir,
             args.out_dir,
             strict=args.strict,
+            window_options={
+                "target_words": args.window_target_words,
+                "max_words": args.window_max_words,
+                "step_words": args.window_step_words,
+                "long_sentence_words": args.long_sentence_words,
+            },
         )
     except (FileNotFoundError, ValueError) as error:
         ap.error(str(error))
+    finally:
+        elapsed = time.perf_counter() - started_at
+        print(
+            f"Transcript alignment elapsed time: {elapsed:.1f}s.",
+            file=sys.stderr,
+        )
     if exit_code:
         sys.exit(exit_code)
 

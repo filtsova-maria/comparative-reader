@@ -3,6 +3,7 @@ import unittest
 from align_tape import (
     add_window_entities,
     canonical_entity_key,
+    extract_entity_ids,
 )
 
 
@@ -17,6 +18,19 @@ class FakeEntityModel:
 
 
 class EntityExtractionTests(unittest.TestCase):
+    def test_query_entities_use_same_keys_as_windows(self):
+        model = FakeEntityModel(
+            [
+                {"label": "location", "text": "Berlin"},
+                {"label": "location", "text": "BERLIN"},
+                {"label": "person", "text": "Joshua Degani"},
+            ]
+        )
+        self.assertEqual(
+            extract_entity_ids("We left Berlin.", model),
+            ["LOC_BERLIN", "PER_JOSHUA_DEGANI"],
+        )
+
     def test_entity_keys_normalize_case_accents_and_punctuation(self):
         self.assertEqual(
             canonical_entity_key("location", "München, Germany"),

@@ -75,5 +75,43 @@ class BuildWindowsTests(unittest.TestCase):
         self.assertEqual(windows[1]["word_count"], 101)
 
 
+    def test_window_size_parameters_change_window_layout(self):
+        sentences = [
+            make_sentence(idx, " ".join([f"w{idx}"] * 60)) for idx in range(6)
+        ]
+        cases = [
+            # (target, max, step) -> expected sentence ranges
+            ((175, 200, 50), [[0, 2], [1, 3], [2, 4], [3, 5]]),
+            ((60, 100, 60), [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5]]),
+            ((120, 150, 120), [[0, 1], [2, 3], [4, 5]]),
+        ]
+        for (target, maximum, step), expected in cases:
+            with self.subTest(target=target, maximum=maximum, step=step):
+                windows = build_windows(
+                    sentences,
+                    "06052",
+                    target_words=target,
+                    max_words=maximum,
+                    step_words=step,
+                )
+                self.assertEqual(
+                    [window["sentence_range"] for window in windows], expected
+                )
+                for window in windows:
+                    self.assertLessEqual(window["word_count"], maximum)
+
+    def test_windows_carry_first_sentence_word_start_as_anchor(self):
+        sentences = [make_sentence(idx, " ".join(["x"] * 60)) for idx in range(4)]
+        windows = build_windows(sentences, "06052")
+        self.assertEqual(windows[1]["word_start"], sentences[1]["word_start"])
+
+    def test_rejects_inconsistent_window_sizes(self):
+        sentences = [make_sentence(0, "a b c")]
+        with self.assertRaises(ValueError):
+            build_windows(sentences, "06052", target_words=50, max_words=40)
+        with self.assertRaises(ValueError):
+            build_windows(sentences, "06052", step_words=0)
+
+
 if __name__ == "__main__":
     unittest.main()
