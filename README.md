@@ -59,11 +59,12 @@ python -m backend.index_opensearch
 python -m uvicorn backend.main:app --reload --port 8000
 ```
 
-The indexing command creates one sentence-level OpenSearch index. Each sentence
-record includes the testimony metadata and its global word anchor. `OPENSEARCH_URL` can override the default `http://localhost:9200` connection URL.
-Re-run the indexing command after changing files under `data/metadata`,
-`data/processed`, or the search index mapping; it replaces the indexed sentence
-records for each testimony.
+`python -m backend.index_opensearch` creates the lexical sentence-level index.
+To build the separate semantic vector index from processed windows, run
+`python -m backend.index_semantic --batch-size 64`. Both use
+`OPENSEARCH_URL` to override the default `http://localhost:9200` connection.
+Re-run the relevant indexer after changing metadata, processed transcripts, or
+an index mapping.
 
 | Endpoint                                                                           | Behavior                                                     |
 | ---------------------------------------------------------------------------------- | ------------------------------------------------------------ |
@@ -77,6 +78,7 @@ records for each testimony.
 | `GET /api/search/testimonies?search=joshua`                                        | Search names and transcript text.                            |
 | `GET /api/search/testimonies?search=home&language=English&location=United+Kingdom` | Search with optional metadata filters.                       |
 | `GET /api/search/testimonies/06052?q=home`                                         | Return every matching occurrence with a word anchor.         |
+| `POST /api/search/similar-segments`                                               | Find semantically similar excerpts in other testimonies.     |
 
 List responses include the string `id` (zero-padded to five digits), name,
 language, interview date and location, duration, and
@@ -85,6 +87,19 @@ each excerpt can open the reader at its matching word anchor. In-document
 search returns individual highlighted occurrences that also navigate by word
 anchor. The detail endpoint returns the original metadata object. The data
 endpoint returns the corresponding `data/processed/*.sentences.json` document.
+
+### Similar excerpts
+
+`POST /api/search/similar-segments` takes the selected text and the source
+`source_document_id`, and returns excerpts from other testimonies, grouped by
+testimony. Each excerpt includes an `anchor` (word index) for opening the
+reader. Optional `source_keyword_ids` let the API match metadata keywords from
+the selected sentences against candidate excerpts.
+
+- Free selections are embedded with BGE-M3 and L2-normalized exactly like the
+  indexed windows, and tagged with the same GLiNER entity keys.
+- Indexed window vectors are used for nearest-neighbor candidate matching.
+- Both models are loaded once per process on the first request.
 
 Interactive API documentation is available at `http://localhost:8000/docs`.
 

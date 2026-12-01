@@ -68,11 +68,24 @@ Re-run transcript preprocessing and `python -m backend.index_opensearch` after
 changing transcripts, metadata, or the search index mapping. The indexer
 rebuilds the concrete `testimony_sentences` index in bulk.
 
-Stop the local search services when finished:
+## Semantic vector index
+
+After generating processed windows and installing preprocessing dependencies,
+build the multilingual vector index with:
 
 ```sh
-docker compose -f opensearch/compose.yaml down
+python -m backend.index_semantic --batch-size 64
 ```
+
+The indexer reads `windows` from `data/processed/*.sentences.json`, uses
+`BAAI/bge-m3` to generate 1,024-dimensional dense vectors, and L2-normalizes
+each vector. It batches 64 windows per model call by default; override this
+with `--batch-size` to fit available memory.
+
+The script creates the `testimony_segments` index with k-NN enabled, FAISS HNSW,
+and cosine similarity. Existing records with matching segment IDs are updated;
+pass `--replace` to clear all existing segments first. Set `OPENSEARCH_URL` to
+connect to a non-default OpenSearch endpoint.
 
 ## Run backend tests
 
