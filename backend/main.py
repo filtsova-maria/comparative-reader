@@ -17,9 +17,7 @@ def get_cors_origins() -> list[str]:
     if configured_origins is None:
         return DEFAULT_CORS_ORIGINS
     return [
-        origin.strip()
-        for origin in configured_origins.split(",")
-        if origin.strip()
+        origin.strip() for origin in configured_origins.split(",") if origin.strip()
     ]
 
 
@@ -27,7 +25,7 @@ app = FastAPI(title="Comparative Reader API", version="0.3.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_cors_origins(),
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 app.include_router(testimonies_router)

@@ -107,9 +107,9 @@ Each sentence contains:
 ### Sliding windows
 
 The top-level `windows` array contains records grouped from consecutive
-sentence records within each tape. Windows target 175 words, stop at 200 words
-where sentence boundaries allow, and advance by approximately 50 words to
-create overlap. Sentence boundaries are preserved, so window sizes can vary
+sentence records within each tape. Windows target 200 words, stop at 300 words
+where sentence boundaries allow, and advance by 75% of target words to
+create a 25% overlap. Sentence boundaries are preserved, so window sizes can vary
 slightly around the target. A sentence over 150 words is emitted alone and
 never combined with neighboring sentences.
 
