@@ -1,33 +1,18 @@
 import argparse
-import json
 import time
 
 from tqdm import tqdm
 
 from backend.opensearch_backend import create_client
 from backend.repository import (
-    DATA_DIR,
     METADATA_DIR,
-    iter_all_metadata,
-    to_summary,
+    iter_testimonies,
 )
 from backend.semantic_index import (
     DEFAULT_EMBEDDING_BATCH_SIZE,
     index_semantic_testimonies,
     load_embedding_model,
 )
-
-
-def iter_testimonies():
-    for metadata in iter_all_metadata():
-        summary = to_summary(metadata).model_dump()
-        sentences_path = DATA_DIR / f"{summary['id']}.sentences.json"
-        sentences_doc = (
-            json.loads(sentences_path.read_text(encoding="utf-8"))
-            if sentences_path.is_file()
-            else None
-        )
-        yield summary, sentences_doc
 
 
 def iter_testimonies_with_progress():

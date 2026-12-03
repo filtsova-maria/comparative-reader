@@ -1,6 +1,4 @@
-import json
-
-from backend.repository import DATA_DIR, iter_all_metadata, to_summary
+from backend.repository import iter_testimonies
 from backend.opensearch_backend import (
     create_client,
     index_testimonies,
@@ -13,22 +11,15 @@ def main() -> None:
         indexed_testimonies = 0
         indexed_sentences = 0
 
-        def iter_testimonies():
+        def testimonies_with_counts():
             nonlocal indexed_sentences, indexed_testimonies
-            for metadata in iter_all_metadata():
+            for summary, sentences_doc in iter_testimonies():
                 indexed_testimonies += 1
-                summary = to_summary(metadata)
-                sentences_path = DATA_DIR / f"{summary.id}.sentences.json"
-                sentences_doc = (
-                    json.loads(sentences_path.read_text(encoding="utf-8"))
-                    if sentences_path.is_file()
-                    else None
-                )
                 if sentences_doc is not None:
                     indexed_sentences += len(sentences_doc["sentences"])
-                yield summary.model_dump(), sentences_doc
+                yield summary, sentences_doc
 
-        index_testimonies(client, iter_testimonies())
+        index_testimonies(client, testimonies_with_counts())
         print(
             f"Indexed {indexed_testimonies} testimonies and "
             f"{indexed_sentences} sentences."

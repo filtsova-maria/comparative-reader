@@ -60,6 +60,23 @@ def to_summary(metadata: dict[str, Any]) -> TestimonySummary:
     )
 
 
+@lru_cache(maxsize=1)
+def load_all_summaries() -> tuple[TestimonySummary, ...]:
+    return tuple(to_summary(metadata) for metadata in load_all_metadata())
+
+
+def iter_testimonies() -> Iterator[tuple[dict[str, Any], dict[str, Any] | None]]:
+    for metadata in iter_all_metadata():
+        summary = to_summary(metadata).model_dump()
+        sentences_path = DATA_DIR / f"{summary['id']}.sentences.json"
+        sentences_doc = (
+            json.loads(sentences_path.read_text(encoding="utf-8"))
+            if sentences_path.is_file()
+            else None
+        )
+        yield summary, sentences_doc
+
+
 def to_testimony_data(data: dict[str, Any]) -> dict[str, Any]:
     return {
         "document_id": normalize_id(data["document_id"]),

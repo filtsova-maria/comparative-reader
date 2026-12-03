@@ -5,20 +5,29 @@ from opensearchpy import OpenSearch
 
 from backend.anchors import word_offset_at_utf16
 from backend.opensearch_backend import HIGHLIGHT, TESTIMONY_INDEX, parse_ranges, text_query
+from backend.semantic_index import SEMANTIC_INDEX
 from backend.schemas import DocHit, Range
 
 DOCUMENT_SEARCH_LIMIT = 5000
 
 
-def require_search_index(client: OpenSearch) -> None:
-    if not client.indices.exists(index=TESTIMONY_INDEX):
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "OpenSearch search index is not initialized. "
-                "Run `python -m backend.index_opensearch`."
-            ),
-        )
+def require_search_index(
+    client: OpenSearch,
+    index: str = TESTIMONY_INDEX,
+) -> None:
+    if client.indices.exists(index=index):
+        return
+    indexer = {
+        TESTIMONY_INDEX: "backend.index_opensearch",
+        SEMANTIC_INDEX: "backend.index_semantic",
+    }.get(index, "the appropriate indexer")
+    raise HTTPException(
+        status_code=503,
+        detail=(
+            f"OpenSearch index '{index}' is not initialized. "
+            f"Run `python -m {indexer}`."
+        ),
+    )
 
 
 def raise_on_msearch_errors(responses: list[dict[str, Any]]) -> None:

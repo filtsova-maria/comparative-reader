@@ -3,10 +3,9 @@ from typing import Any
 from fastapi import APIRouter, Query
 
 from backend.repository import (
-    load_all_metadata,
+    load_all_summaries,
     load_testimony_data,
     load_testimony_metadata,
-    to_summary,
     to_testimony_data,
 )
 from backend.schemas import TestimonyData, TestimonyMetadata, TestimonySummary
@@ -20,7 +19,7 @@ def _filtered_testimony_summaries(
     location: str | None,
     excluded_ids: list[str],
 ) -> list[TestimonySummary]:
-    testimonies = [to_summary(metadata) for metadata in load_all_metadata()]
+    testimonies = list(load_all_summaries())
     if search and (query := search.strip()):
         query = query.casefold()
         testimonies = [
@@ -84,7 +83,7 @@ def count_testimony_summaries(
 @router.get("/api/languages", response_model=list[str])
 def list_languages() -> list[str]:
     return sorted(
-        {to_summary(metadata).language for metadata in load_all_metadata()},
+        {summary.language for summary in load_all_summaries()},
         key=str.casefold,
     )
 

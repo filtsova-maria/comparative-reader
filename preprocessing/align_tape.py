@@ -220,7 +220,7 @@ def align_tokens(text, cues):
             end[ti + k] = c_tok[ci + k][2]
             matched[ti + k] = True
     if not matched.any():
-        sys.exit("error: no words matched between the transcript and the VTT")
+        raise ValueError("No words matched between the transcript and the VTT")
 
     idx = np.arange(n)
     known = np.flatnonzero(matched)

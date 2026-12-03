@@ -21,13 +21,19 @@ from backend.opensearch_backend import (
     index_testimonies,
     parse_ranges,
 )
-from backend.repository import load_all_metadata, to_testimony_data
+from backend.repository import (
+    load_all_metadata,
+    load_all_summaries,
+    to_testimony_data,
+)
 
 
 class BackendTests(unittest.TestCase):
     def setUp(self) -> None:
         app.dependency_overrides.clear()
         self.addCleanup(app.dependency_overrides.clear)
+        load_all_summaries.cache_clear()
+        self.addCleanup(load_all_summaries.cache_clear)
 
     def client_with(self, client: Mock) -> TestClient:
         app.dependency_overrides[get_client] = lambda: cast(OpenSearch, client)
@@ -225,7 +231,7 @@ class BackendTests(unittest.TestCase):
             ]
         ]
         with patch(
-            "backend.routers.testimonies.load_all_metadata",
+            "backend.repository.load_all_metadata",
             return_value=metadata,
         ) as load:
             with TestClient(app) as client:
@@ -244,7 +250,7 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual([item["name"] for item in response.json()], ["Albert"])
         self.assertEqual(languages.json(), ["Czech", "English"])
-        self.assertEqual(load.call_count, 2)
+        self.assertEqual(load.call_count, 1)
 
     def test_testimony_count_and_exclusions_match_paginated_list(self) -> None:
         metadata = [
@@ -255,7 +261,7 @@ class BackendTests(unittest.TestCase):
             for identifier, name in [(1, "Ada"), (2, "Albert"), (3, "Grace")]
         ]
         with patch(
-            "backend.routers.testimonies.load_all_metadata",
+            "backend.repository.load_all_metadata",
             return_value=metadata,
         ):
             with TestClient(app) as client:

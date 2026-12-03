@@ -76,6 +76,7 @@ class TestimonySearchResult(TestimonySummary):
     transcript_hits: int = 0
     snippets: list[DocHit] = Field(default_factory=list)
 
+
 class SimilarSegmentsRequest(BaseModel):
     source_document_id: str
     text: str = Field(min_length=3, max_length=2000)

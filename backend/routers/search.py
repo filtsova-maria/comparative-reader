@@ -3,12 +3,16 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from opensearchpy import OpenSearch
 
-from backend.dependencies import get_client
+from backend.dependencies import get_client, get_embedding_model, get_ner_model
 from backend.ids import normalize_id
 from backend.opensearch_backend import TESTIMONY_INDEX
-from backend.dependencies import get_embedding_model, get_ner_model
 from backend.semantic_index import SEMANTIC_INDEX, encode_query_text
-from backend.schemas import DocSearchResponse, TestimonySearchResult, SimilarSegmentsRequest, SimilarSegmentsResponse
+from backend.schemas import (
+    DocSearchResponse,
+    SimilarSegmentsRequest,
+    SimilarSegmentsResponse,
+    TestimonySearchResult,
+)
 from backend.search import (
     build_document_search_query,
     build_testimony_search_queries,
@@ -126,6 +130,7 @@ def search_in_testimony(
         truncated=total_sentences > len(hits),
     )
 
+
 @router.post(
     "/api/search/similar-segments",
     response_model=SimilarSegmentsResponse,
@@ -136,7 +141,7 @@ def find_similar_segments(
     embedder: Any = Depends(get_embedding_model),
     ner: Any = Depends(get_ner_model),
 ) -> SimilarSegmentsResponse:
-    require_search_index(client)
+    require_search_index(client, SEMANTIC_INDEX)
 
     try:
         query_vector = encode_query_text(embedder, req.text)
