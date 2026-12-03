@@ -7,7 +7,7 @@ from opensearchpy import OpenSearch
 
 from backend.dependencies import get_client, get_embedding_model, get_ner_model
 from backend.main import app
-from backend.semantic_index import EMBEDDING_DIMENSION
+from backend.semantic_index import EMBEDDING_DIMENSION, SEMANTIC_INDEX
 
 
 class FakeEmbedder:
@@ -74,13 +74,52 @@ class SimilarSegmentsTests(unittest.TestCase):
         )
 
     def test_free_selection_is_normalized_tagged_and_excludes_source(self):
-        response = self.post(source_keyword_ids=[7])
+        response = self.post(source_keyword_ids=[7], target_language="eNgLiSh")
         self.assertEqual(response.status_code, 200)
         query = self.os.search.call_args.kwargs["body"]
         knn = query["query"]["bool"]["must"][0]["bool"]["should"][0]["knn"]["embedding"]
         self.assertEqual(knn["vector"][:2], [0.6, 0.8])
+        self.assertEqual(query["min_score"], 0.45)
+        self.assertEqual(
+            knn["filter"],
+            {
+                "bool": {
+                    "filter": [
+                        {"term": {"document_id": "06052"}},
+                        {
+                            "term": {
+                                "language": {
+                                    "value": "eNgLiSh",
+                                    "case_insensitive": True,
+                                }
+                            }
+                        },
+                    ]
+                }
+            },
+        )
+        self.assertEqual(
+            query["query"]["bool"]["filter"],
+            [
+                {
+                    "term": {
+                        "language": {
+                            "value": "eNgLiSh",
+                            "case_insensitive": True,
+                        }
+                    }
+                }
+            ],
+        )
         self.assertEqual(
             query["query"]["bool"]["must_not"], [{"term": {"document_id": "06052"}}]
+        )
+        keyword_query = query["query"]["bool"]["must"][0]["bool"]["should"][2][
+            "nested"
+        ]["query"]["function_score"]
+        self.assertEqual(
+            keyword_query["field_value_factor"]["field"],
+            "keywords.weight",
         )
         self.os.get.assert_not_called()
         self.assertEqual(response.json()["query_entities"], ["LOC_BERLIN"])
@@ -88,8 +127,18 @@ class SimilarSegmentsTests(unittest.TestCase):
         self.assertEqual(hit["anchor"], 42)
         self.assertEqual(hit["matched_entities"], ["LOC_BERLIN"])
         self.assertEqual(hit["matched_keyword_labels"], ["Arrival"])
-        self.assertEqual(hit["score"], 0.75)
-        self.assertEqual(response.json()["groups"][0]["max_score"], 1.0)
+        self.assertEqual(hit["score"], 1.35)
+        self.assertEqual(response.json()["groups"][0]["max_score"], 1.8)
+
+    def test_missing_semantic_index_returns_service_unavailable(self):
+        self.os.indices.exists.side_effect = lambda *, index: index != SEMANTIC_INDEX
+
+        response = self.post()
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("backend.index_semantic", response.json()["detail"])
+        self.os.search.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

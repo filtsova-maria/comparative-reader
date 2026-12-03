@@ -1,4 +1,5 @@
 from typing import Any
+
 from backend.schemas import SimilarDocumentGroup, SimilarSegmentHit
 
 
@@ -8,7 +9,7 @@ def build_similar_segments_query(
     keyword_ids: list[int],
     exclude_document_id: str,
     target_language: str | None = None,
-    min_score: float = 0.40,
+    min_score: float = 0.45,
     limit_docs: int = 15,
     segments_per_doc: int = 3,
     vector_boost: float = 0.70,
@@ -19,6 +20,22 @@ def build_similar_segments_query(
     Constructs an OpenSearch hybrid query combining vector similarity,
     entity overlap, and nested keyword weights, collapsed by document.
     """
+    knn_filters: list[dict[str, Any]] = [
+        {"term": {"document_id": exclude_document_id}}
+    ]
+    selected_language = target_language.strip() if target_language else ""
+    if selected_language:
+        knn_filters.append(
+            {
+                "term": {
+                    "language": {
+                        "value": selected_language,
+                        "case_insensitive": True,
+                    }
+                }
+            }
+        )
+
     should_clauses: list[dict[str, Any]] = [
         {
             "knn": {
@@ -26,6 +43,7 @@ def build_similar_segments_query(
                     "vector": query_vector,
                     "k": 100,
                     "boost": vector_boost,
+                    "filter": {"bool": {"filter": knn_filters}},
                 }
             }
         }
@@ -48,8 +66,17 @@ def build_similar_segments_query(
                     "path": "keywords",
                     "score_mode": "sum",
                     "query": {
-                        "terms": {
-                            "keywords.id": keyword_ids,
+                        "function_score": {
+                            "query": {
+                                "terms": {
+                                    "keywords.id": keyword_ids,
+                                }
+                            },
+                            "field_value_factor": {
+                                "field": "keywords.weight",
+                                "missing": 0,
+                            },
+                            "boost_mode": "replace",
                         }
                     },
                     "boost": keyword_boost,
@@ -58,8 +85,17 @@ def build_similar_segments_query(
         )
 
     filters: list[dict[str, Any]] = []
-    if target_language:
-        filters.append({"term": {"language": target_language.strip()}})
+    if selected_language:
+        filters.append(
+            {
+                "term": {
+                    "language": {
+                        "value": selected_language,
+                        "case_insensitive": True,
+                    }
+                }
+            }
+        )
 
     return {
         "size": limit_docs,
@@ -113,18 +149,15 @@ def to_similar_document_groups(
 ) -> list[SimilarDocumentGroup]:
     """Parses OpenSearch collapsed hits into grouped document results."""
     groups: list[SimilarDocumentGroup] = []
-    max_score = response.get("hits", {}).get("max_score")
-    normalization_score = float(max_score) if max_score is not None and float(max_score) > 0 else None
-
-    def normalized_score(raw_score: float) -> float:
-        if normalization_score is None:
-            return min(max(raw_score, 0.0), 1.0)
-        return min(max(raw_score / normalization_score, 0.0), 1.0)
-
     for hit in response.get("hits", {}).get("hits", []):
         doc_id = hit["_source"]["document_id"]
-        inner_segments = hit.get("inner_hits", {}).get("segments", {}).get("hits", {}).get("hits", [])
-        
+        inner_segments = (
+            hit.get("inner_hits", {})
+            .get("segments", {})
+            .get("hits", {})
+            .get("hits", [])
+        )
+
         segment_hits: list[SimilarSegmentHit] = []
         for s_hit in inner_segments:
             src = s_hit["_source"]
@@ -144,7 +177,7 @@ def to_similar_document_groups(
                     document_id=src["document_id"],
                     tape=src["tape"],
                     text=src["text"],
-                    score=normalized_score(float(s_hit["_score"])),
+                    score=float(s_hit["_score"]),
                     start_char=src.get("start_char", 0),
                     end_char=src.get("end_char", 0),
                     anchor=src.get("word_start", 0),
@@ -161,7 +194,7 @@ def to_similar_document_groups(
             groups.append(
                 SimilarDocumentGroup(
                     document_id=doc_id,
-                    max_score=normalized_score(float(hit["_score"])),
+                    max_score=float(hit["_score"]),
                     segments=segment_hits,
                 )
             )

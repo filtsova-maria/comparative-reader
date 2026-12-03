@@ -25,10 +25,6 @@ function formatTimecode(seconds: number | null | undefined): string | null {
     return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
-function formatMatchPercent(score: number): number {
-    return Math.round(Math.min(Math.max(score, 0), 1) * 100);
-}
-
 export const SimilarExcerptsPanel = ({
     documentId,
     selection,
@@ -194,7 +190,7 @@ const SimilarDocumentResults = ({
                                     {formatTimecode(hit.start_tc) &&
                                         ` · ${formatTimecode(hit.start_tc)}`}
                                     {' · '}
-                                    {formatMatchPercent(hit.score)}% match
+                                    Score {hit.score.toFixed(2)}
                                 </span>
                                 <span className="line-clamp-4">{hit.text}</span>
                                 {matchedTags.length > 0 && (

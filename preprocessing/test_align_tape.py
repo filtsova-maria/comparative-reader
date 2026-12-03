@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from align_tape import process_transcripts
+from align_tape import align_tokens, process_transcripts
 
 
 class FakeEntityModel:
@@ -12,6 +12,10 @@ class FakeEntityModel:
 
 
 class ProcessTranscriptsTests(unittest.TestCase):
+    def test_align_tokens_raises_value_error_when_no_run_matches(self) -> None:
+        with self.assertRaisesRegex(ValueError, "No words matched"):
+            align_tokens("one two three", [(0.0, 1.0, "four five six")])
+
     def test_combines_sorted_tapes_into_processed_document_schema(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
