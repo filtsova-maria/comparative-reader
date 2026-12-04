@@ -1,7 +1,7 @@
 import unittest
 
 from align_tape import (
-    add_window_entities,
+    add_sentence_entities,
     canonical_entity_key,
     extract_entity_ids,
 )
@@ -51,7 +51,7 @@ class EntityExtractionTests(unittest.TestCase):
         self.assertIsNone(canonical_entity_key("award", "Nobel Prize"))
         self.assertIsNone(canonical_entity_key("person", "..."))
 
-    def test_adds_unique_type_prefixed_ids_from_gliner_predictions(self):
+    def test_adds_unique_type_prefixed_ids_to_each_sentence(self):
         model = FakeEntityModel(
             [
                 {"label": "location", "text": "München"},
@@ -60,14 +60,15 @@ class EntityExtractionTests(unittest.TestCase):
                 {"label": "award", "text": "unknown label"},
             ]
         )
-        windows = [{"window_text": "They went to München."}]
+        sentences = [{"text": "They went to München."}]
 
-        add_window_entities(windows, model)
+        add_sentence_entities(sentences, model)
 
         self.assertEqual(
-            windows[0]["entity_ids"],
+            sentences[0]["entity_ids"],
             ["LOC_MUNCHEN", "ORG_GESTAPO"],
         )
+        self.assertEqual(model.calls[0][0], "They went to München.")
         self.assertEqual(model.calls[0][1], [
             "location",
             "camp",

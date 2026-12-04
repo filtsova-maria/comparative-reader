@@ -24,6 +24,7 @@ interface DocumentPaneProps {
     onSelectionChange?: (
         selection: string,
         keywords: SelectionKeyword[],
+        entityIds: string[],
     ) => void;
     highlightedExcerpt?: SimilarSegmentHit;
 }
@@ -80,10 +81,14 @@ export const DocumentPane = ({
         if (previousDocumentId.current !== docId) {
             previousDocumentId.current = docId;
             clearSelection();
-            onSelectionChange?.('', []);
+            onSelectionChange?.('', [], []);
             return;
         }
-        onSelectionChange?.(selection.text, selection.keywords);
+        onSelectionChange?.(
+            selection.text,
+            selection.keywords,
+            selection.entityIds,
+        );
     }, [clearSelection, docId, onSelectionChange, selection]);
 
     return (

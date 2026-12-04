@@ -26,6 +26,7 @@ function sentence(
         tc_source: 'interpolated',
         matched_ratio: 1,
         keywords: [],
+        entity_ids: [],
     };
 }
 
@@ -61,6 +62,17 @@ describe('buildDocumentLayout', () => {
             .join('');
 
         expect(renderedText).toBe(text);
+    });
+
+    it('keeps sentence entity IDs in the rendered layout', () => {
+        const layout = buildDocumentLayout([
+            {
+                ...sentence(0, 1, 'Berlin', 0, 1, 0),
+                entity_ids: ['LOC_BERLIN'],
+            },
+        ]);
+
+        expect(layout.segments[0].entityIds).toEqual(['LOC_BERLIN']);
     });
 });
 

@@ -15,6 +15,7 @@ export function normalizeSelection(raw: string): string {
 export interface TextSelection {
     text: string;
     keywords: SelectionKeyword[];
+    entityIds: string[];
 }
 
 export interface SelectionKeyword {
@@ -36,14 +37,14 @@ function expandSelectionToSentences(
     container: HTMLElement,
 ): TextSelection {
     if (selection.rangeCount === 0) {
-        return { text: selection.toString(), keywords: [] };
+        return { text: selection.toString(), keywords: [], entityIds: [] };
     }
 
     const range = selection.getRangeAt(0);
     const firstSentence = sentenceElementAt(range.startContainer, container);
     const lastSentence = sentenceElementAt(range.endContainer, container);
     if (!firstSentence || !lastSentence) {
-        return { text: selection.toString(), keywords: [] };
+        return { text: selection.toString(), keywords: [], entityIds: [] };
     }
 
     const expandedRange = document.createRange();
@@ -55,6 +56,7 @@ function expandSelectionToSentences(
     const firstIndex = sentences.indexOf(firstSentence);
     const lastIndex = sentences.indexOf(lastSentence);
     const keywords = new Map<number, SelectionKeyword>();
+    const entityIds = new Set<string>();
     for (const sentence of sentences.slice(firstIndex, lastIndex + 1)) {
         const sentenceKeywords: unknown = JSON.parse(
             sentence.dataset.keywords ?? '[]',
@@ -76,11 +78,22 @@ function expandSelectionToSentences(
                 }
             }
         }
+        const sentenceEntityIds: unknown = JSON.parse(
+            sentence.dataset.entityIds ?? '[]',
+        );
+        if (Array.isArray(sentenceEntityIds)) {
+            for (const entityId of sentenceEntityIds) {
+                if (typeof entityId === 'string') {
+                    entityIds.add(entityId);
+                }
+            }
+        }
     }
 
     return {
         text: expandedRange.toString(),
         keywords: [...keywords.values()],
+        entityIds: [...entityIds],
     };
 }
 
@@ -91,6 +104,7 @@ export function useTextSelection(
     const [selection, setSelection] = useState<TextSelection>({
         text: '',
         keywords: [],
+        entityIds: [],
     });
 
     useEffect(() => {
@@ -123,7 +137,7 @@ export function useTextSelection(
     }, [containerRef]);
 
     const clear = useCallback(
-        () => setSelection({ text: '', keywords: [] }),
+        () => setSelection({ text: '', keywords: [], entityIds: [] }),
         [],
     );
     return [selection, clear];

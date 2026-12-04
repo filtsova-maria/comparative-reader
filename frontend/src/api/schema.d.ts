@@ -214,6 +214,8 @@ export interface components {
             matched_ratio: number;
             /** Keywords */
             keywords: components['schemas']['Keyword'][];
+            /** Entity Ids */
+            entity_ids?: string[];
         };
         /** SimilarDocumentGroup */
         SimilarDocumentGroup: {
@@ -266,6 +268,8 @@ export interface components {
             text: string;
             /** Source Keyword Ids */
             source_keyword_ids?: number[];
+            /** Source Entity Ids */
+            source_entity_ids?: string[];
             /** Target Language */
             target_language?: string | null;
             /**

@@ -5,7 +5,7 @@ from unittest.mock import Mock
 from fastapi.testclient import TestClient
 from opensearchpy import OpenSearch
 
-from backend.dependencies import get_client, get_embedding_model, get_ner_model
+from backend.dependencies import get_client, get_embedding_model
 from backend.main import app
 from backend.semantic_index import EMBEDDING_DIMENSION, SEMANTIC_INDEX
 
@@ -15,11 +15,6 @@ class FakeEmbedder:
         vector = [0.0] * EMBEDDING_DIMENSION
         vector[0:2] = [3.0, 4.0]
         return {"dense_vecs": [vector for _ in texts]}
-
-
-class FakeNer:
-    def predict_entities(self, text, labels, threshold):
-        return [{"label": "location", "text": "Berlin"}]
 
 
 def search_response() -> dict[str, Any]:
@@ -63,7 +58,6 @@ class SimilarSegmentsTests(unittest.TestCase):
         self.os.search.return_value = search_response()
         app.dependency_overrides[get_client] = lambda: cast(OpenSearch, self.os)
         app.dependency_overrides[get_embedding_model] = lambda: FakeEmbedder()
-        app.dependency_overrides[get_ner_model] = lambda: FakeNer()
         self.addCleanup(app.dependency_overrides.clear)
         self.api = TestClient(app)
 
@@ -73,8 +67,12 @@ class SimilarSegmentsTests(unittest.TestCase):
             json={"source_document_id": "6052", "text": "They lived in Berlin.", **body},
         )
 
-    def test_free_selection_is_normalized_tagged_and_excludes_source(self):
-        response = self.post(source_keyword_ids=[7], target_language="eNgLiSh")
+    def test_selection_entities_are_tagged_and_source_is_excluded(self):
+        response = self.post(
+            source_keyword_ids=[7],
+            source_entity_ids=["LOC_BERLIN"],
+            target_language="eNgLiSh",
+        )
         self.assertEqual(response.status_code, 200)
         query = self.os.search.call_args.kwargs["body"]
         knn = query["query"]["bool"]["must"][0]["bool"]["should"][0]["knn"]["embedding"]

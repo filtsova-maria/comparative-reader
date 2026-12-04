@@ -43,6 +43,7 @@ class Sentence(BaseModel):
     tc_source: Literal["matched", "interpolated", "no_tokens"]
     matched_ratio: float
     keywords: list[Keyword]
+    entity_ids: list[str] = Field(default_factory=list)
 
 
 class TestimonyData(BaseModel):
@@ -81,6 +82,7 @@ class SimilarSegmentsRequest(BaseModel):
     source_document_id: str
     text: str = Field(min_length=3, max_length=2000)
     source_keyword_ids: list[int] = Field(default_factory=list)
+    source_entity_ids: list[str] = Field(default_factory=list)
     target_language: str | None = None
     min_score: float = 0.45
     limit_docs: int = 15

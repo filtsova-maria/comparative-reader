@@ -23,6 +23,7 @@ interface SimilaritySelection {
     documentId: string;
     text: string;
     keywords: SelectionKeyword[];
+    entityIds: string[];
 }
 
 const ReaderContent = () => {
@@ -44,13 +45,14 @@ const ReaderContent = () => {
     }, [target.id, target.anchor, target.search, updateBookmarkState]);
 
     const handleSourceSelection = useCallback(
-        (text: string, keywords: SelectionKeyword[]) => {
+        (text: string, keywords: SelectionKeyword[], entityIds: string[]) => {
             if (text) {
                 setSimilaritySelection({
                     role: 'source',
                     documentId: source.id,
                     text,
                     keywords,
+                    entityIds,
                 });
             } else {
                 setSimilaritySelection((current) =>
@@ -61,13 +63,14 @@ const ReaderContent = () => {
         [source.id],
     );
     const handleTargetSelection = useCallback(
-        (text: string, keywords: SelectionKeyword[]) => {
+        (text: string, keywords: SelectionKeyword[], entityIds: string[]) => {
             if (text) {
                 setSimilaritySelection({
                     role: 'target',
                     documentId: target.id,
                     text,
                     keywords,
+                    entityIds,
                 });
             } else {
                 setSimilaritySelection((current) =>
@@ -164,6 +167,7 @@ const ReaderContent = () => {
                                 documentId={similaritySelection.documentId}
                                 selection={similaritySelection.text}
                                 keywords={similaritySelection.keywords}
+                                entityIds={similaritySelection.entityIds}
                                 onOpen={handleOpenSimilar}
                                 onClose={handleCloseSimilar}
                             />
@@ -185,6 +189,7 @@ const ReaderContent = () => {
                             documentId={similaritySelection.documentId}
                             selection={similaritySelection.text}
                             keywords={similaritySelection.keywords}
+                            entityIds={similaritySelection.entityIds}
                             onOpen={handleOpenSimilar}
                             onClose={handleCloseSimilar}
                         />

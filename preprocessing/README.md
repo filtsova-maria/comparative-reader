@@ -65,7 +65,7 @@ The output JSON contains:
 | `metadata`    | Name of the metadata JSON file used.                                |
 | `tapes`       | Per-tape input filenames, transcript hash, and alignment report.    |
 | `report`      | Combined tape, sentence, and window counts, plus warnings.          |
-| `sentences`   | Sentences ordered by tape, with indices continuous per document.    |
+| `sentences`   | Sentences ordered by tape, with indices continuous per document and entity IDs. |
 | `windows`     | Sliding windows ordered by tape, with sentence ranges and keywords. |
 
 Each tape entry in `tapes` includes its tape number, source TXT/VTT filenames,
@@ -103,6 +103,7 @@ Each sentence contains:
 | `tc_source`              | `matched`, `interpolated`, or `no_tokens`.                                           |
 | `matched_ratio`          | Fraction of sentence words in matching runs of at least three words.                 |
 | `keywords`               | Keywords overlapping at least 30% of the sentence, with `id`, `label`, and `weight`. |
+| `entity_ids`             | Canonical named-entity keys extracted from the sentence.                              |
 
 ### Sliding windows
 
@@ -115,15 +116,16 @@ never combined with neighboring sentences.
 
 Each window includes a stable `segment_id`, its document and tape IDs, first
 and last timecodes and UTF-16 character offsets, the inclusive
-`sentence_range`, concatenated `window_text`, `word_count`, and the union of
+`sentence_range`, concatenated `window_text`, `word_count`, the union of
 sentence keywords (deduplicated by keyword ID, retaining the greatest
-sentence weight).
+sentence weight), and the union of sentence entity IDs.
 
 ### Entity extraction
 
-Each window's `entity_ids` are extracted with the multilingual
+Each sentence's `entity_ids` are extracted with the multilingual
 `urchade/gliner_multi-v2.1` model using location, camp, organization, person,
-and date labels. The first run downloads the model from Hugging Face. IDs use
+and date labels. The first run downloads the model from Hugging Face. Each
+window uses the union of its sentences' entity IDs. IDs use
 stable type-prefixed keys generated from Unicode-normalized surface forms
 (for example, `LOC_BERLIN` or `PER_JOSHUA_DEGANI`); matching case, accents,
 and punctuation variants normalize to the same key. These are local canonical

@@ -3,7 +3,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from opensearchpy import OpenSearch
 
-from backend.dependencies import get_client, get_embedding_model, get_ner_model
+from backend.dependencies import get_client, get_embedding_model
 from backend.ids import normalize_id
 from backend.opensearch_backend import TESTIMONY_INDEX
 from backend.semantic_index import SEMANTIC_INDEX, encode_query_text
@@ -24,9 +24,6 @@ from backend.semantic_search import (
     build_similar_segments_query,
     to_similar_document_groups,
 )
-from preprocessing.align_tape import extract_entity_ids
-
-
 router = APIRouter()
 
 
@@ -139,7 +136,6 @@ def find_similar_segments(
     req: SimilarSegmentsRequest,
     client: OpenSearch = Depends(get_client),
     embedder: Any = Depends(get_embedding_model),
-    ner: Any = Depends(get_ner_model),
 ) -> SimilarSegmentsResponse:
     require_search_index(client, SEMANTIC_INDEX)
 
@@ -147,7 +143,7 @@ def find_similar_segments(
         query_vector = encode_query_text(embedder, req.text)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
-    entity_ids = extract_entity_ids(req.text, ner)
+    entity_ids = req.source_entity_ids
     keyword_ids = req.source_keyword_ids
 
     es_query = build_similar_segments_query(

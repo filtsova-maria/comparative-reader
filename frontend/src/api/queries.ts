@@ -116,6 +116,7 @@ export function useSimilarSegments(
     sourceDocumentId: string,
     text: string,
     sourceKeywordIds: number[],
+    sourceEntityIds: string[],
 ) {
     return useQuery({
         queryKey: [
@@ -123,6 +124,7 @@ export function useSimilarSegments(
             sourceDocumentId,
             text,
             sourceKeywordIds,
+            sourceEntityIds,
         ] as const,
         queryFn: ({ signal }) =>
             findSimilarSegments(
@@ -130,6 +132,7 @@ export function useSimilarSegments(
                     source_document_id: sourceDocumentId,
                     text,
                     source_keyword_ids: sourceKeywordIds,
+                    source_entity_ids: sourceEntityIds,
                 },
                 signal,
             ),

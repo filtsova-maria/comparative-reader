@@ -14,6 +14,7 @@ export interface TranscriptSegment {
     idx: number;
     dividerBefore: boolean;
     keywords: TestimonySentence['keywords'];
+    entityIds: string[];
     parts: TranscriptPart[];
 }
 
@@ -119,6 +120,7 @@ export function buildDocumentLayout(
             idx: sentence.idx,
             dividerBefore,
             keywords: sentence.keywords,
+            entityIds: sentence.entity_ids ?? [],
             parts,
         };
     });

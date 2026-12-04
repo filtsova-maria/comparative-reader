@@ -314,6 +314,7 @@ class BackendTests(unittest.TestCase):
             "tc_source": "matched",
             "matched_ratio": 1.0,
             "keywords": [],
+            "entity_ids": [],
         }
         payload = {
             "document_id": "06052",

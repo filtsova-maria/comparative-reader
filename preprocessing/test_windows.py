@@ -54,6 +54,29 @@ class BuildWindowsTests(unittest.TestCase):
         self.assertEqual(windows[0]["segment_id"], "06052_1_seg_001")
         self.assertEqual(windows[0]["window_text"].count("word0"), 60)
 
+    def test_unions_sentence_entity_ids_in_each_window(self):
+        sentences = [
+            make_sentence(idx, " ".join([f"word{idx}"] * 60))
+            for idx in range(3)
+        ]
+        sentences[0]["entity_ids"] = ["LOC_BERLIN"]
+        sentences[1]["entity_ids"] = ["PER_JOSHUA_DEGANI"]
+        sentences[2]["entity_ids"] = ["ORG_GESTAPO"]
+
+        windows = build_windows(
+            sentences,
+            "06052",
+            target_words=120,
+            max_words=180,
+            step_words=60,
+        )
+
+        self.assertEqual(
+            windows[0]["entity_ids"],
+            ["LOC_BERLIN", "PER_JOSHUA_DEGANI"],
+        )
+        self.assertEqual(windows[1]["entity_ids"], ["ORG_GESTAPO", "PER_JOSHUA_DEGANI"])
+
     def test_long_sentence_gets_its_own_window(self):
         sentences = [
             make_sentence(0, " ".join(["short"] * 20)),

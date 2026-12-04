@@ -17,6 +17,7 @@ function sentence(idx: number, text: string): TestimonySentence {
         tc_source: 'interpolated',
         matched_ratio: 1,
         keywords: [],
+        entity_ids: ['LOC_BERLIN'],
     };
 }
 
@@ -48,6 +49,7 @@ describe('DocumentText', () => {
         ).toHaveLength(2);
         expect(markup).toContain('data-word-index="1"');
         expect(markup).toContain('data-word-index="2"');
+        expect(markup).toContain('data-entity-ids="[&quot;LOC_BERLIN&quot;]"');
         expect(markup).not.toContain('<mark class="bg-blue-200"> </mark>');
     });
 

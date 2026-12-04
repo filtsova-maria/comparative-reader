@@ -51,7 +51,7 @@ describe('countTestimonies', () => {
 });
 
 describe('findSimilarSegments', () => {
-    it('sends metadata keyword IDs with the comparison text', async () => {
+    it('sends keyword and entity IDs with the comparison text', async () => {
         const fetchMock = vi
             .fn()
             .mockResolvedValue(new Response('{}', { status: 200 }));
@@ -61,6 +61,7 @@ describe('findSimilarSegments', () => {
             source_document_id: '6052',
             text: 'They lived in Berlin.',
             source_keyword_ids: [7],
+            source_entity_ids: ['LOC_BERLIN'],
         });
 
         expect(fetchMock).toHaveBeenCalledWith('/api/search/similar-segments', {
@@ -70,6 +71,7 @@ describe('findSimilarSegments', () => {
                 source_document_id: '6052',
                 text: 'They lived in Berlin.',
                 source_keyword_ids: [7],
+                source_entity_ids: ['LOC_BERLIN'],
             }),
             signal: undefined,
         });

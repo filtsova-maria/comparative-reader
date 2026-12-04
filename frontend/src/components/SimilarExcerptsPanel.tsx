@@ -9,6 +9,7 @@ interface SimilarExcerptsPanelProps {
     documentId: string;
     selection: string;
     keywords: SelectionKeyword[];
+    entityIds: string[];
     onOpen: (hit: SimilarSegmentHit) => void;
     onClose: () => void;
 }
@@ -29,6 +30,7 @@ export const SimilarExcerptsPanel = ({
     documentId,
     selection,
     keywords,
+    entityIds,
     onOpen,
     onClose,
 }: SimilarExcerptsPanelProps) => {
@@ -36,6 +38,7 @@ export const SimilarExcerptsPanel = ({
         documentId,
         selection,
         keywords.map((keyword) => keyword.id),
+        entityIds,
     );
     const showToast = useToast();
 

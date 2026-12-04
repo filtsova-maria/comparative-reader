@@ -293,6 +293,7 @@ def build_windows(
 
         grouped = sentences[start:end]
         keyword_by_id = {}
+        entity_ids = set()
         for sentence in grouped:
             for keyword in sentence.get("keywords", []):
                 keyword_id = keyword["id"]
@@ -301,6 +302,7 @@ def build_windows(
                     keyword_by_id[keyword_id] = dict(keyword)
                 else:
                     existing["weight"] = max(existing["weight"], keyword["weight"])
+            entity_ids.update(sentence.get("entity_ids", []))
 
         window_number = len(windows) + 1
         windows.append(
@@ -326,6 +328,7 @@ def build_windows(
                 "keywords": sorted(
                     keyword_by_id.values(), key=lambda keyword: str(keyword["id"])
                 ),
+                "entity_ids": sorted(entity_ids),
             }
         )
 
@@ -384,8 +387,8 @@ def load_gliner_model():
 def extract_entity_ids(text, model):
     """Return sorted unique canonical entity keys found in ``text``.
 
-    Shared by preprocessing and the similar-segments API so that query-time
-    entities use exactly the same keys as the indexed windows.
+    Entity keys are computed during preprocessing and reused by the reader
+    when it queries for similar segments.
     """
     predictions = model.predict_entities(
         text,
@@ -405,10 +408,10 @@ def extract_entity_ids(text, model):
     )
 
 
-def add_window_entities(windows, model):
-    """Extract unique canonical entity keys for each window."""
-    for window in windows:
-        window["entity_ids"] = extract_entity_ids(window["window_text"], model)
+def add_sentence_entities(sentences, model):
+    """Extract canonical entity keys once for each sentence."""
+    for sentence in sentences:
+        sentence["entity_ids"] = extract_entity_ids(sentence["text"], model)
 
 
 def build(text, cues, kw_segments, tape, duration):
@@ -536,6 +539,10 @@ def process_transcripts(
             cues = parse_vtt(vtt_path.read_text(encoding="utf-8-sig"))
             kw_segments, duration = keyword_segments(metadata, tape)
             sentences, report = build(text, cues, kw_segments, tape, duration)
+            if sentences:
+                if ner_model is None:
+                    ner_model = load_gliner_model()
+                add_sentence_entities(sentences, ner_model)
 
             sentence_offset = len(document_sentences)
             for sentence in sentences:
@@ -543,10 +550,6 @@ def process_transcripts(
                 sentence["word_start"] = document_word_start
                 document_word_start += word_count(sentence["text"])
             windows = build_windows(sentences, document_id, **window_options)
-            if windows:
-                if ner_model is None:
-                    ner_model = load_gliner_model()
-                add_window_entities(windows, ner_model)
             report["windows"] = len(windows)
             document_sentences.extend(sentences)
             document_windows.extend(windows)

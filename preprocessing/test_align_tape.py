@@ -7,7 +7,11 @@ from align_tape import align_tokens, process_transcripts
 
 
 class FakeEntityModel:
+    def __init__(self):
+        self.calls = []
+
     def predict_entities(self, text, labels, threshold):
+        self.calls.append(text)
         return [{"label": "person", "text": "Joshua Degani"}]
 
 
@@ -50,11 +54,12 @@ class ProcessTranscriptsTests(unittest.TestCase):
                 )
                 transcript_paths.append(transcript_path)
 
+            entity_model = FakeEntityModel()
             exit_code = process_transcripts(
                 transcript_paths,
                 metadata_dir,
                 output_dir,
-                entity_model=FakeEntityModel(),
+                entity_model=entity_model,
             )
             result = json.loads(
                 (output_dir / "06052.sentences.json").read_text(
@@ -111,7 +116,12 @@ class ProcessTranscriptsTests(unittest.TestCase):
                 "tc_source",
                 "matched_ratio",
                 "keywords",
+                "entity_ids",
             },
+        )
+        self.assertEqual(
+            entity_model.calls,
+            ["one two three.", "one two three."],
         )
         self.assertEqual(
             [window["entity_ids"] for window in result["windows"]],

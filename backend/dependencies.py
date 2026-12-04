@@ -20,11 +20,3 @@ def get_embedding_model():
     from backend.semantic_index import load_embedding_model
 
     return load_embedding_model()
-
-
-@lru_cache(maxsize=1)
-def get_ner_model():
-    """Load GLiNER."""
-    from preprocessing.align_tape import load_gliner_model
-
-    return load_gliner_model()
