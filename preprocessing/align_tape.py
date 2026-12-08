@@ -5,12 +5,14 @@ Run from the repository root, passing all transcript TXT files:
 
     python preprocessing/align_tape.py data/transcripts/*.txt
 
-Each TXT is paired with a VTT of the same name and grouped by its
-``<document-id>-<tape-number>`` filename prefix. The corresponding metadata
-JSON is loaded from ``data/metadata/<integer-document-id>.json``. By default,
-the combined result is written to
+Each TXT is paired with a VTT in ``data/subtitles`` using its
+``<document-id>-<tape-number>`` filename prefix and grouped by that prefix.
+The corresponding metadata JSON is loaded from
+``data/metadata/<integer-document-id>.json``. By default, the combined result
+is written to
 ``data/processed/<five-digit-document-id>.sentences.json``. Override the
-metadata and output directories with ``--metadata-dir`` and ``--out-dir``.
+subtitle, metadata, and output directories with ``--subtitle-dir``,
+``--metadata-dir``, and ``--out-dir``.
 
 Transcript text is decoded as UTF-8 (dropping a BOM), normalized to NFC, and
 given LF line endings before alignment. Sentence offsets are exclusive-end
@@ -189,7 +191,7 @@ def keywords_for(tc, end_tc, kw_segments):
 # --------------------------------------------------------------------------
 # Alignment
 # --------------------------------------------------------------------------
-def align_tokens(text, cues):
+def align_tokens(text, cues, document_id=None):
     """Give every transcript word a start/end time from the VTT.
 
     Words inside a matching run of >= MIN_BLOCK words take their cue time
@@ -220,7 +222,10 @@ def align_tokens(text, cues):
             end[ti + k] = c_tok[ci + k][2]
             matched[ti + k] = True
     if not matched.any():
-        raise ValueError("No words matched between the transcript and the VTT")
+        raise ValueError(
+            "No words matched between the transcript and the VTT "
+            f"for document {document_id}"
+        )
 
     idx = np.arange(n)
     known = np.flatnonzero(matched)
@@ -414,8 +419,8 @@ def add_sentence_entities(sentences, model):
         sentence["entity_ids"] = extract_entity_ids(sentence["text"], model)
 
 
-def build(text, cues, kw_segments, tape, duration):
-    t_tok, start, end, matched = align_tokens(text, cues)
+def build(text, cues, kw_segments, tape, duration, document_id=None):
+    t_tok, start, end, matched = align_tokens(text, cues, document_id)
     starts = [p for _, p in t_tok]
     n = len(starts)
     u16 = utf16_map(text)
@@ -485,9 +490,11 @@ def process_transcripts(
     strict=False,
     entity_model=None,
     window_options=None,
+    subtitle_dir=Path("data/subtitles"),
+    skip_existing=False,
 ):
     window_options = window_options or {}
-    grouped = {}
+    candidates_by_document = {}
     for txt_path in sorted(txt_paths):
         match = re.match(r"^(?P<document_id>\d+)-(?P<tape>\d+)\.", txt_path.name)
         if not match:
@@ -496,12 +503,40 @@ def process_transcripts(
             )
         document_id = normalize_id(match.group("document_id"))
         tape = int(match.group("tape"))
-        tapes = grouped.setdefault(document_id, {})
-        if tape in tapes:
+        tape_candidates = candidates_by_document.setdefault(document_id, {}).setdefault(
+            tape, []
+        )
+        if txt_path in tape_candidates:
+            raise ValueError(
+                f"duplicate transcript for document {document_id}, tape {tape}: "
+                f"{txt_path.name}"
+            )
+        tape_candidates.append(txt_path)
+
+    grouped = {}
+    for document_id, tape_candidates in candidates_by_document.items():
+        grouped[document_id] = {}
+        for tape, candidates in tape_candidates.items():
+            if len(candidates) == 1:
+                grouped[document_id][tape] = candidates[0]
+                continue
+
+            spellfix_paths = [
+                path for path in candidates if path.name.endswith(".spellfix.txt")
+            ]
+            regular_paths = [
+                path for path in candidates if re.fullmatch(r"\d+-\d+\.txt", path.name)
+            ]
+            if (
+                len(candidates) == 2
+                and len(spellfix_paths) == 1
+                and len(regular_paths) == 1
+            ):
+                grouped[document_id][tape] = spellfix_paths[0]
+                continue
             raise ValueError(
                 f"duplicate transcript for document {document_id}, tape {tape}"
             )
-        tapes[tape] = txt_path
 
     output_dir.mkdir(parents=True, exist_ok=True)
     strict_warnings = False
@@ -512,6 +547,11 @@ def process_transcripts(
         unit="document",
         file=sys.stderr,
     ):
+        out_path = output_dir / f"{document_id}.sentences.json"
+        if skip_existing and out_path.is_file():
+            print(f"Skipping existing output: {out_path}", file=sys.stderr)
+            continue
+
         metadata_path = metadata_dir / f"{int(document_id)}.json"
         if not metadata_path.is_file():
             raise FileNotFoundError(
@@ -531,14 +571,27 @@ def process_transcripts(
             leave=False,
             file=sys.stderr,
         ):
-            vtt_path = txt_path.with_suffix(".vtt")
+            subtitle_basename = txt_path.name.split(".", maxsplit=1)[0]
+            vtt_path = subtitle_dir / f"{subtitle_basename}.vtt"
             if not vtt_path.is_file():
                 raise FileNotFoundError(f"VTT subtitles not found: {vtt_path}")
 
             text = read_text(txt_path)
-            cues = parse_vtt(vtt_path.read_text(encoding="utf-8-sig"))
+            vtt_text = vtt_path.read_text(encoding="utf-8-sig")
+            cues = parse_vtt(vtt_text)
+            if not text.strip() and not cues:
+                print(
+                    f"WARNING: skipping empty TXT and VTT for document "
+                    f"{document_id}, tape {tape}: {txt_path.name}, "
+                    f"{vtt_path.name}",
+                    file=sys.stderr,
+                )
+                continue
+
             kw_segments, duration = keyword_segments(metadata, tape)
-            sentences, report = build(text, cues, kw_segments, tape, duration)
+            sentences, report = build(
+                text, cues, kw_segments, tape, duration, document_id
+            )
             if sentences:
                 if ner_model is None:
                     ner_model = load_gliner_model()
@@ -582,7 +635,6 @@ def process_transcripts(
             "sentences": document_sentences,
             "windows": document_windows,
         }
-        out_path = output_dir / f"{document_id}.sentences.json"
         out_path.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2),
             encoding="utf-8",
@@ -608,8 +660,19 @@ def main():
         nargs="+",
         help="transcript TXT files (for example: data/transcripts/*.txt)",
     )
+    ap.add_argument(
+        "--subtitle-dir",
+        type=Path,
+        default=Path("data/subtitles"),
+        help="directory containing VTT subtitles (default: data/subtitles)",
+    )
     ap.add_argument("--metadata-dir", type=Path, default=Path("data/metadata"))
     ap.add_argument("--out-dir", type=Path, default=Path("data/processed"))
+    ap.add_argument(
+        "--skip-existing",
+        action="store_true",
+        help="skip documents whose .sentences.json output already exists",
+    )
     ap.add_argument(
         "--strict",
         action="store_true",
@@ -634,6 +697,8 @@ def main():
                 "step_words": args.window_step_words,
                 "long_sentence_words": args.long_sentence_words,
             },
+            subtitle_dir=args.subtitle_dir,
+            skip_existing=args.skip_existing,
         )
     except (FileNotFoundError, ValueError) as error:
         ap.error(str(error))

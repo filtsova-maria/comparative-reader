@@ -6,10 +6,13 @@ the repository root.
 
 ## Inputs and setup
 
-Each input TXT file must have a matching VTT file with the same basename. Both
-files must follow the `<document-id>-<tape-number>` naming pattern, for example
-`06052-1.txt` and `06052-1.vtt`. Pass all tape TXT files for the testimonies
-you want to process:
+Each input TXT file must have a matching VTT file in `data/subtitles`. The TXT
+and VTT filenames share a `<document-id>-<tape-number>` prefix, for example
+`06052-1.txt` and `06052-1.vtt`. Transcript suffixes such as `.spellfix` are
+ignored when locating the subtitle. If both a regular TXT and a
+`.spellfix.txt` file are provided for a tape, the spellfixed transcript is used;
+the regular TXT is used when no spellfixed version is provided. Pass all tape
+TXT files for the testimonies you want to process:
 
 ```sh
 . venv/bin/activate
@@ -27,16 +30,21 @@ numbers for a document are also rejected.
 
 By default, one combined file is written per document to
 `data/processed/<five-digit-document-id>.sentences.json`. Paths are relative to
-the current working directory. Use these options to override the defaults:
+the current working directory. Use these options to override the defaults or
+skip existing output files:
 
-| Option           | Default          | Description                          |
-| ---------------- | ---------------- | ------------------------------------ |
-| `--metadata-dir` | `data/metadata`  | Directory containing metadata JSON   |
-| `--out-dir`      | `data/processed` | Directory for generated files        |
-| `--strict`       | Off              | Exit with status 2 if warnings occur |
+| Option            | Default          | Description                                                   |
+| ----------------- | ---------------- | ------------------------------------------------------------- |
+| `--subtitle-dir`  | `data/subtitles` | Directory containing VTT subtitles                            |
+| `--metadata-dir`  | `data/metadata`  | Directory containing metadata JSON                            |
+| `--out-dir`       | `data/processed` | Directory for generated files                                 |
+| `--skip-existing` | Off              | Skip documents with an existing `.sentences.json` output file |
+| `--strict`        | Off              | Exit with status 2 if warnings occur                          |
 
 Outputs are still written when `--strict` reports warnings. If no transcript
 words match the VTT cues, the script exits with an error instead.
+When both a TXT transcript and its VTT contain no text/cues, that tape is
+skipped with a warning.
 
 ## Alignment behavior
 
@@ -58,15 +66,15 @@ Each keyword's weight is its accumulated overlap, capped at 1.
 
 The output JSON contains:
 
-| Field         | Description                                                         |
-| ------------- | ------------------------------------------------------------------- |
-| `document_id` | Five-digit document ID.                                             |
-| `offset_unit` | Always `utf-16`.                                                    |
-| `metadata`    | Name of the metadata JSON file used.                                |
-| `tapes`       | Per-tape input filenames, transcript hash, and alignment report.    |
-| `report`      | Combined tape, sentence, and window counts, plus warnings.          |
+| Field         | Description                                                                     |
+| ------------- | ------------------------------------------------------------------------------- |
+| `document_id` | Five-digit document ID.                                                         |
+| `offset_unit` | Always `utf-16`.                                                                |
+| `metadata`    | Name of the metadata JSON file used.                                            |
+| `tapes`       | Per-tape input filenames, transcript hash, and alignment report.                |
+| `report`      | Combined tape, sentence, and window counts, plus warnings.                      |
 | `sentences`   | Sentences ordered by tape, with indices continuous per document and entity IDs. |
-| `windows`     | Sliding windows ordered by tape, with sentence ranges and keywords. |
+| `windows`     | Sliding windows ordered by tape, with sentence ranges and keywords.             |
 
 Each tape entry in `tapes` includes its tape number, source TXT/VTT filenames,
 a SHA-256 hash of the canonicalized transcript text, and a report containing:
@@ -103,7 +111,7 @@ Each sentence contains:
 | `tc_source`              | `matched`, `interpolated`, or `no_tokens`.                                           |
 | `matched_ratio`          | Fraction of sentence words in matching runs of at least three words.                 |
 | `keywords`               | Keywords overlapping at least 30% of the sentence, with `id`, `label`, and `weight`. |
-| `entity_ids`             | Canonical named-entity keys extracted from the sentence.                              |
+| `entity_ids`             | Canonical named-entity keys extracted from the sentence.                             |
 
 ### Sliding windows
 
