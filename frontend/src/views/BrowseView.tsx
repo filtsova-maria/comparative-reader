@@ -12,7 +12,7 @@ import { TestimonyCard } from '../components/TestimonyCard';
 
 export type BrowseMode = 'source' | 'target';
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 9;
 
 interface BrowseViewProps {
     mode: BrowseMode;

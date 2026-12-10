@@ -115,4 +115,3 @@ class SimilarDocumentGroup(BaseModel):
 class SimilarSegmentsResponse(BaseModel):
     total_documents: int
     groups: list[SimilarDocumentGroup]
-    query_entities: list[str]

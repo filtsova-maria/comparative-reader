@@ -168,5 +168,4 @@ def find_similar_segments(
     return SimilarSegmentsResponse(
         total_documents=len(groups),
         groups=groups,
-        query_entities=entity_ids,
     )

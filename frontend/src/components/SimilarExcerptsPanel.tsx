@@ -4,6 +4,8 @@ import type { SimilarSegmentHit } from '../api/types';
 import type { SelectionKeyword } from '../hooks/useTextSelection';
 import { BookmarkToggle } from './BookmarkToggle';
 import { useToast } from './Toast';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 
 interface SimilarExcerptsPanelProps {
     documentId: string;
@@ -69,23 +71,22 @@ export const SimilarExcerptsPanel = ({
                     >
                         “{selection}”
                     </p>
-                    {query.isSuccess &&
-                        query.data.query_entities.length > 0 && (
-                            <div
-                                role="group"
-                                aria-label="Query segment named entities"
-                                className="mt-1 flex flex-wrap gap-1"
-                            >
-                                {query.data.query_entities.map((entity) => (
-                                    <span
-                                        key={entity}
-                                        className="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-700"
-                                    >
-                                        {entity}
-                                    </span>
-                                ))}
-                            </div>
-                        )}
+                    {entityIds.length > 0 && (
+                        <div
+                            role="group"
+                            aria-label="Query segment named entities"
+                            className="mt-1 flex flex-wrap gap-1"
+                        >
+                            {entityIds.map((entity) => (
+                                <span
+                                    key={entity}
+                                    className="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-700"
+                                >
+                                    {entity}
+                                </span>
+                            ))}
+                        </div>
+                    )}
                     {keywords.length > 0 && (
                         <div
                             role="group"
@@ -115,6 +116,11 @@ export const SimilarExcerptsPanel = ({
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
                 {query.isPending && (
                     <p role="status" className="m-0 text-sm">
+                        <FontAwesomeIcon
+                            icon={faSpinner}
+                            spin
+                            aria-hidden="true"
+                        />
                         Finding similar excerpts...
                     </p>
                 )}

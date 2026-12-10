@@ -294,8 +294,6 @@ export interface components {
             total_documents: number;
             /** Groups */
             groups: components['schemas']['SimilarDocumentGroup'][];
-            /** Query Entities */
-            query_entities: string[];
         };
         /** TestimonyBio */
         TestimonyBio: {

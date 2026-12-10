@@ -120,7 +120,6 @@ class SimilarSegmentsTests(unittest.TestCase):
             "keywords.weight",
         )
         self.os.get.assert_not_called()
-        self.assertEqual(response.json()["query_entities"], ["LOC_BERLIN"])
         hit = response.json()["groups"][0]["segments"][0]
         self.assertEqual(hit["anchor"], 42)
         self.assertEqual(hit["matched_entities"], ["LOC_BERLIN"])
