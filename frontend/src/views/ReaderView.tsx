@@ -62,24 +62,11 @@ const ReaderContent = () => {
         },
         [source.id],
     );
-    const handleTargetSelection = useCallback(
-        (text: string, keywords: SelectionKeyword[], entityIds: string[]) => {
-            if (text) {
-                setSimilaritySelection({
-                    role: 'target',
-                    documentId: target.id,
-                    text,
-                    keywords,
-                    entityIds,
-                });
-            } else {
-                setSimilaritySelection((current) =>
-                    current?.role === 'target' ? null : current,
-                );
-            }
-        },
-        [target.id],
-    );
+    const handleTargetSelection = useCallback(() => {
+        setSimilaritySelection((current) =>
+            current?.role === 'target' ? null : current,
+        );
+    }, []);
     const handleOpenSimilar = useCallback(
         (hit: SimilarSegmentHit) => {
             setSimilaritySelection(null);
