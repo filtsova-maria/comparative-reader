@@ -11,7 +11,9 @@ SEMANTIC_INDEX = "testimony_segments"
 BGE_MODEL_NAME = "BAAI/bge-m3"
 EMBEDDING_DIMENSION = 1024
 DEFAULT_EMBEDDING_BATCH_SIZE = 64
-EMBEDDING_MAX_LENGTH = 512
+EMBEDDING_MAX_LENGTH = (
+    8192  # model's max supported length https://huggingface.co/BAAI/bge-m3
+)
 BULK_CHUNK_SIZE = 500
 
 SEMANTIC_INDEX_DEFINITION: dict[str, Any] = {
@@ -114,9 +116,7 @@ def encode_query_text(embedding_model, text: str) -> list[float]:
 
 
 def iter_segment_actions(
-    testimonies: Iterable[
-        tuple[Mapping[str, Any], Mapping[str, Any] | None]
-    ],
+    testimonies: Iterable[tuple[Mapping[str, Any], Mapping[str, Any] | None]],
     embedding_model,
     batch_size: int = DEFAULT_EMBEDDING_BATCH_SIZE,
 ):
@@ -200,15 +200,57 @@ def ensure_semantic_index(client: OpenSearch) -> None:
         )
 
 
+def existing_semantic_segments(client: OpenSearch) -> dict[str, set[str]]:
+    segments: dict[str, set[str]] = {}
+    for hit in helpers.scan(
+        client,
+        index=SEMANTIC_INDEX,
+        query={
+            "query": {"match_all": {}},
+            "_source": ["document_id", "segment_id"],
+        },
+    ):
+        source = hit["_source"]
+        document_id = normalize_id(source["document_id"])
+        segments.setdefault(document_id, set()).add(source["segment_id"])
+    return segments
+
+
+def iter_unembedded_testimonies(
+    testimonies: Iterable[tuple[Mapping[str, Any], Mapping[str, Any] | None]],
+    existing_segments: Mapping[str, set[str]],
+):
+    for summary, sentences_doc in testimonies:
+        if sentences_doc is None:
+            yield summary, sentences_doc
+            continue
+
+        document_id = normalize_id(summary["id"])
+        if normalize_id(sentences_doc["document_id"]) != document_id:
+            yield summary, sentences_doc
+            continue
+
+        windows = sentences_doc.get("windows")
+        if windows is not None:
+            segment_ids = {window["segment_id"] for window in windows}
+            if segment_ids and segment_ids.issubset(
+                existing_segments.get(document_id, set())
+            ):
+                continue
+        yield summary, sentences_doc
+
+
 def index_semantic_testimonies(
     client: OpenSearch,
-    testimonies: Iterable[
-        tuple[Mapping[str, Any], Mapping[str, Any] | None]
-    ],
+    testimonies: Iterable[tuple[Mapping[str, Any], Mapping[str, Any] | None]],
     embedding_model,
     batch_size: int = DEFAULT_EMBEDDING_BATCH_SIZE,
     replace_existing: bool = False,
+    skip_embedded: bool = False,
 ) -> int:
+    if replace_existing and skip_embedded:
+        raise ValueError("replace_existing and skip_embedded cannot both be enabled")
+
     ensure_semantic_index(client)
     if replace_existing:
         client.delete_by_query(
@@ -216,6 +258,12 @@ def index_semantic_testimonies(
             body={"query": {"match_all": {}}},
             params={"conflicts": "proceed", "refresh": "false"},
         )
+    if skip_embedded:
+        testimonies = iter_unembedded_testimonies(
+            testimonies,
+            existing_semantic_segments(client),
+        )
+
     client.indices.put_settings(
         index=SEMANTIC_INDEX,
         body={"index": {"refresh_interval": "-1"}},

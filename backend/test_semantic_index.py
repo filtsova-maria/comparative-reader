@@ -199,9 +199,12 @@ class SemanticIndexTests(unittest.TestCase):
         client = Mock()
         client.indices.exists.return_value = True
 
-        with patch(
-            "backend.semantic_index.helpers.bulk",
-            return_value=(0, []),
+        with (
+            patch("backend.semantic_index.helpers.scan") as scan,
+            patch(
+                "backend.semantic_index.helpers.bulk",
+                return_value=(0, []),
+            ),
         ):
             index_semantic_testimonies(
                 cast(OpenSearch, client),
@@ -210,6 +213,95 @@ class SemanticIndexTests(unittest.TestCase):
             )
 
         client.delete_by_query.assert_not_called()
+        scan.assert_not_called()
+
+    def test_skip_embedded_skips_complete_testimonies(self):
+        client = Mock()
+        client.indices.exists.return_value = True
+        summary, document = testimony_document()
+        existing_segments = [
+            {
+                "_source": {
+                    "document_id": document["document_id"],
+                    "segment_id": window["segment_id"],
+                }
+            }
+            for window in document["windows"]
+        ]
+        model = FakeEmbeddingModel()
+
+        def fake_bulk(*args, **kwargs):
+            self.assertTrue(kwargs["stats_only"])
+            return len(list(args[1])), []
+
+        with (
+            patch(
+                "backend.semantic_index.helpers.scan",
+                return_value=iter(existing_segments),
+            ),
+            patch(
+                "backend.semantic_index.helpers.bulk",
+                side_effect=fake_bulk,
+            ) as bulk,
+        ):
+            indexed = index_semantic_testimonies(
+                cast(OpenSearch, client),
+                [(summary, document)],
+                model,
+                skip_embedded=True,
+            )
+
+        self.assertEqual(indexed, 0)
+        self.assertEqual(model.calls, [])
+        bulk.assert_called_once()
+
+    def test_skip_embedded_reindexes_partially_indexed_testimonies(self):
+        client = Mock()
+        client.indices.exists.return_value = True
+        summary, document = testimony_document()
+        existing_segments = [
+            {
+                "_source": {
+                    "document_id": document["document_id"],
+                    "segment_id": document["windows"][0]["segment_id"],
+                }
+            }
+        ]
+        model = FakeEmbeddingModel()
+
+        def fake_bulk(*args, **kwargs):
+            self.assertTrue(kwargs["stats_only"])
+            return len(list(args[1])), []
+
+        with (
+            patch(
+                "backend.semantic_index.helpers.scan",
+                return_value=iter(existing_segments),
+            ),
+            patch(
+                "backend.semantic_index.helpers.bulk",
+                side_effect=fake_bulk,
+            ),
+        ):
+            indexed = index_semantic_testimonies(
+                cast(OpenSearch, client),
+                [(summary, document)],
+                model,
+                skip_embedded=True,
+            )
+
+        self.assertEqual(indexed, 2)
+        self.assertEqual(len(model.calls), 1)
+
+    def test_skip_embedded_cannot_be_combined_with_replace(self):
+        with self.assertRaisesRegex(ValueError, "cannot both"):
+            index_semantic_testimonies(
+                cast(OpenSearch, Mock()),
+                [],
+                FakeEmbeddingModel(),
+                replace_existing=True,
+                skip_embedded=True,
+            )
 
 
 if __name__ == "__main__":

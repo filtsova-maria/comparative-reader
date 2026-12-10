@@ -84,7 +84,10 @@ with `--batch-size` to fit available memory.
 
 The script creates the `testimony_segments` index with k-NN enabled, FAISS HNSW,
 and cosine similarity. Existing records with matching segment IDs are updated;
-pass `--replace` to clear all existing segments first. Set `OPENSEARCH_URL` to
+pass `--replace` to clear all existing segments first, or `--skip-embedded` to
+skip testimonies whose current semantic windows are all already indexed. The
+skip option scans the existing semantic index and re-embeds testimonies with
+missing windows. These options cannot be used together. Set `OPENSEARCH_URL` to
 connect to a non-default OpenSearch endpoint.
 
 ## Run backend tests

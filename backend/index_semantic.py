@@ -36,10 +36,16 @@ def main() -> None:
         default=DEFAULT_EMBEDDING_BATCH_SIZE,
         help="windows per BGE-M3 embedding batch (default: %(default)s)",
     )
-    parser.add_argument(
+    indexing_options = parser.add_mutually_exclusive_group()
+    indexing_options.add_argument(
         "--replace",
         action="store_true",
         help="delete all existing semantic segments before indexing",
+    )
+    indexing_options.add_argument(
+        "--skip-embedded",
+        action="store_true",
+        help="skip testimonies whose semantic windows are already indexed",
     )
     args = parser.parse_args()
     if args.batch_size < 1:
@@ -56,6 +62,7 @@ def main() -> None:
                 embedding_model,
                 batch_size=args.batch_size,
                 replace_existing=args.replace,
+                skip_embedded=args.skip_embedded,
             )
             print(
                 f"Indexed {indexed_count} semantic windows into "
