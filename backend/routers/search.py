@@ -1,3 +1,4 @@
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -24,6 +25,8 @@ from backend.semantic_search import (
     build_similar_segments_query,
     to_similar_document_groups,
 )
+
+logger = logging.getLogger("uvicorn.error")
 router = APIRouter()
 
 
@@ -146,6 +149,16 @@ def find_similar_segments(
     entity_ids = req.source_entity_ids
     keyword_ids = req.source_keyword_ids
 
+    logger.info(
+        "similarity request: source_document_id=%s entity_ids=%s "
+        "keyword_ids=%s target_language=%r min_score=%s",
+        req.source_document_id,
+        entity_ids,
+        keyword_ids,
+        req.target_language,
+        req.min_score,
+    )
+
     es_query = build_similar_segments_query(
         query_vector=query_vector,
         entity_ids=entity_ids,
@@ -163,6 +176,11 @@ def find_similar_segments(
         response=response,
         query_entity_ids=set(entity_ids),
         query_keyword_ids=set(keyword_ids),
+    )
+    logger.info(
+        "similarity results: total_documents=%s document_ids=%s",
+        len(groups),
+        [group.document_id for group in groups],
     )
 
     return SimilarSegmentsResponse(

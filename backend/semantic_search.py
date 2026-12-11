@@ -21,7 +21,11 @@ def build_similar_segments_query(
     entity overlap, and nested keyword weights, collapsed by document.
     """
     knn_filters: list[dict[str, Any]] = [
-        {"term": {"document_id": exclude_document_id}}
+        {
+            "bool": {
+                "must_not": [{"term": {"document_id": exclude_document_id}}],
+            }
+        }
     ]
     selected_language = target_language.strip() if target_language else ""
     if selected_language:
@@ -111,9 +115,7 @@ def build_similar_segments_query(
                     }
                 ],
                 "filter": filters,
-                "must_not": [
-                    {"term": {"document_id": exclude_document_id}}
-                ],
+                "must_not": [{"term": {"document_id": exclude_document_id}}],
             }
         },
         "collapse": {

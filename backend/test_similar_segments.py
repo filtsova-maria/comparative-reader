@@ -46,7 +46,7 @@ def search_response() -> dict[str, Any]:
                         }
                     },
                 }
-            ]
+            ],
         }
     }
 
@@ -64,7 +64,11 @@ class SimilarSegmentsTests(unittest.TestCase):
     def post(self, **body):
         return self.api.post(
             "/api/search/similar-segments",
-            json={"source_document_id": "6052", "text": "They lived in Berlin.", **body},
+            json={
+                "source_document_id": "6052",
+                "text": "They lived in Berlin.",
+                **body,
+            },
         )
 
     def test_selection_entities_are_tagged_and_source_is_excluded(self):
@@ -83,7 +87,7 @@ class SimilarSegmentsTests(unittest.TestCase):
             {
                 "bool": {
                     "filter": [
-                        {"term": {"document_id": "06052"}},
+                        {"bool": {"must_not": [{"term": {"document_id": "06052"}}]}},
                         {
                             "term": {
                                 "language": {
@@ -126,6 +130,23 @@ class SimilarSegmentsTests(unittest.TestCase):
         self.assertEqual(hit["matched_keyword_labels"], ["Arrival"])
         self.assertEqual(hit["score"], 1.35)
         self.assertEqual(response.json()["groups"][0]["max_score"], 1.8)
+
+    def test_empty_keywords_keep_vector_and_entity_matching(self):
+        response = self.post(source_entity_ids=["LOC_BERLIN"])
+
+        self.assertEqual(response.status_code, 200)
+        query = self.os.search.call_args.kwargs["body"]
+        should_clauses = query["query"]["bool"]["must"][0]["bool"]["should"]
+        self.assertIn("knn", should_clauses[0])
+        self.assertEqual(
+            should_clauses[1],
+            {
+                "terms": {
+                    "entity_ids": ["LOC_BERLIN"],
+                    "boost": 0.2,
+                }
+            },
+        )
 
     def test_missing_semantic_index_returns_service_unavailable(self):
         self.os.indices.exists.side_effect = lambda *, index: index != SEMANTIC_INDEX
