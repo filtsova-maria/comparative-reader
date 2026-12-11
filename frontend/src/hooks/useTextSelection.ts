@@ -23,6 +23,10 @@ export interface SelectionKeyword {
     label: string;
 }
 
+interface ExpandedSelection extends TextSelection {
+    range: Range | null;
+}
+
 function sentenceElementAt(
     node: Node,
     container: HTMLElement,
@@ -35,16 +39,26 @@ function sentenceElementAt(
 function expandSelectionToSentences(
     selection: Selection,
     container: HTMLElement,
-): TextSelection {
+): ExpandedSelection {
     if (selection.rangeCount === 0) {
-        return { text: selection.toString(), keywords: [], entityIds: [] };
+        return {
+            text: selection.toString(),
+            keywords: [],
+            entityIds: [],
+            range: null,
+        };
     }
 
     const range = selection.getRangeAt(0);
     const firstSentence = sentenceElementAt(range.startContainer, container);
     const lastSentence = sentenceElementAt(range.endContainer, container);
     if (!firstSentence || !lastSentence) {
-        return { text: selection.toString(), keywords: [], entityIds: [] };
+        return {
+            text: selection.toString(),
+            keywords: [],
+            entityIds: [],
+            range: null,
+        };
     }
 
     const expandedRange = document.createRange();
@@ -94,7 +108,16 @@ function expandSelectionToSentences(
         text: expandedRange.toString(),
         keywords: [...keywords.values()],
         entityIds: [...entityIds],
+        range: expandedRange,
     };
+}
+
+export function replaceSelectionRange(
+    selection: Pick<Selection, 'removeAllRanges' | 'addRange'>,
+    range: Range,
+): void {
+    selection.removeAllRanges();
+    selection.addRange(range);
 }
 
 /** Track the text selected inside `containerRef`, committed on pointer/key up. */
@@ -125,7 +148,14 @@ export function useTextSelection(
             const expanded = expandSelectionToSentences(current, container);
             const text = normalizeSelection(expanded.text);
             if (text) {
-                setSelection({ ...expanded, text });
+                if (expanded.range) {
+                    replaceSelectionRange(current, expanded.range);
+                }
+                setSelection({
+                    text,
+                    keywords: expanded.keywords,
+                    entityIds: expanded.entityIds,
+                });
             }
         };
         document.addEventListener('pointerup', commit);
