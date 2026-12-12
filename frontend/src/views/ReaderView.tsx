@@ -120,9 +120,9 @@ const ReaderContent = () => {
             <div className="mx-auto max-w-screen-2xl px-4 pb-6 lg:h-[calc(100vh-3.25rem)]">
                 <div
                     className={
-                        showingTargetDocument
+                        target.id
                             ? 'grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)]'
-                            : target.id || similaritySelection
+                            : similaritySelection
                               ? 'grid gap-6 lg:h-full lg:min-h-0 lg:grid-cols-2'
                               : 'mx-auto grid w-full max-w-screen-md grid-cols-1 lg:h-full'
                     }
@@ -132,20 +132,22 @@ const ReaderContent = () => {
                         role="source"
                         onSelectionChange={handleSourceSelection}
                     />
-                    {showingTargetDocument && (
+                    {target.id && (
                         <div className="grid place-items-center">
-                            <button
-                                type="button"
-                                onClick={handleSwapDocuments}
-                                aria-label="Swap source and target documents"
-                                title="Swap source and target documents"
-                                className="grid h-8 w-8 place-items-center rounded border border-gray-400 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
-                            >
-                                <FontAwesomeIcon
-                                    icon={faRightLeft}
-                                    aria-hidden="true"
-                                />
-                            </button>
+                            {showingTargetDocument && (
+                                <button
+                                    type="button"
+                                    onClick={handleSwapDocuments}
+                                    aria-label="Swap source and target documents"
+                                    title="Swap source and target documents"
+                                    className="grid h-8 w-8 place-items-center rounded border border-gray-400 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+                                >
+                                    <FontAwesomeIcon
+                                        icon={faRightLeft}
+                                        aria-hidden="true"
+                                    />
+                                </button>
+                            )}
                         </div>
                     )}
                     {target.id &&
