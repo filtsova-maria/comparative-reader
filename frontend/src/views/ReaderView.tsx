@@ -37,6 +37,12 @@ const ReaderContent = () => {
         useState<SimilaritySelection | null>(null);
     const [highlightedExcerpt, setHighlightedExcerpt] =
         useState<SimilarSegmentHit | null>(null);
+    const [lastSimilaritySelection, setLastSimilaritySelection] =
+        useState<SimilaritySelection | null>(null);
+    const [sourceSelectionRestore, setSourceSelectionRestore] = useState<{
+        text: string;
+        nonce: number;
+    } | null>(null);
 
     useEffect(() => {
         if (target.id) {
@@ -69,16 +75,28 @@ const ReaderContent = () => {
     }, []);
     const handleOpenSimilar = useCallback(
         (hit: SimilarSegmentHit) => {
+            setLastSimilaritySelection(similaritySelection);
             setSimilaritySelection(null);
             setHighlightedExcerpt(hit);
             openTarget(hit.document_id, hit.anchor);
         },
-        [openTarget],
+        [openTarget, similaritySelection],
     );
     const handleCloseSimilar = useCallback(
         () => setSimilaritySelection(null),
         [],
     );
+    const handleBackToSimilarity = useCallback(() => {
+        if (!lastSimilaritySelection) {
+            return;
+        }
+        setSourceSelectionRestore({
+            text: lastSimilaritySelection.text,
+            nonce: Date.now(),
+        });
+        setSimilaritySelection(lastSimilaritySelection);
+        setHighlightedExcerpt(null);
+    }, [lastSimilaritySelection]);
     const handleOpenBookmark = useCallback(
         (bookmark: Bookmark) => {
             setSimilaritySelection(null);
@@ -131,6 +149,7 @@ const ReaderContent = () => {
                         key={`source-${source.id}`}
                         role="source"
                         onSelectionChange={handleSourceSelection}
+                        selectionToRestore={sourceSelectionRestore ?? undefined}
                     />
                     {target.id && (
                         <div className="grid place-items-center">
@@ -169,6 +188,11 @@ const ReaderContent = () => {
                                     highlightedExcerpt?.document_id ===
                                     target.id
                                         ? highlightedExcerpt
+                                        : undefined
+                                }
+                                onBackToSimilarity={
+                                    highlightedExcerpt
+                                        ? handleBackToSimilarity
                                         : undefined
                                 }
                             />

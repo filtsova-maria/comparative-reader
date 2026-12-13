@@ -19,6 +19,8 @@ interface DocumentSegmentProps {
     currentRange?: Range;
     excerptRanges?: Range[];
     highlightSeparator?: boolean;
+    showBackButton?: boolean;
+    onBackToSimilarity?: () => void;
 }
 
 const DocumentSegment = memo(
@@ -29,8 +31,11 @@ const DocumentSegment = memo(
         currentRange,
         excerptRanges,
         highlightSeparator,
+        showBackButton,
+        onBackToSimilarity,
     }: DocumentSegmentProps) => {
         let textOffset = 0;
+        let hasRenderedBackButton = false;
         const parts = segment.parts.map((part, index) => {
             const text = typeof part === 'string' ? part : part.text;
             const start = textOffset;
@@ -71,6 +76,13 @@ const DocumentSegment = memo(
                           end: Math.min(end, currentRange.end) - start,
                       }
                     : undefined;
+            const showBackButtonForPart =
+                showBackButton &&
+                !hasRenderedBackButton &&
+                localExcerptRanges.length > 0;
+            if (showBackButtonForPart) {
+                hasRenderedBackButton = true;
+            }
 
             if (typeof part === 'string') {
                 return localRanges.length > 0 ||
@@ -81,6 +93,8 @@ const DocumentSegment = memo(
                         ranges={localRanges}
                         currentRange={localCurrentRange}
                         excerptRanges={localExcerptRanges}
+                        showBackButton={showBackButtonForPart}
+                        onBackToSimilarity={onBackToSimilarity}
                     />
                 ) : (
                     part
@@ -99,6 +113,8 @@ const DocumentSegment = memo(
                             ranges={localRanges}
                             currentRange={localCurrentRange}
                             excerptRanges={localExcerptRanges}
+                            showBackButton={showBackButtonForPart}
+                            onBackToSimilarity={onBackToSimilarity}
                         />
                     ) : (
                         part.text
@@ -138,6 +154,7 @@ interface DocumentTextProps {
         idx: number;
         range: Range;
     };
+    onBackToSimilarity?: () => void;
 }
 
 export const DocumentText = memo(
@@ -147,6 +164,7 @@ export const DocumentText = memo(
         containerRef,
         searchHits = EMPTY_SEARCH_HITS,
         currentSearchOccurrence,
+        onBackToSimilarity,
     }: DocumentTextProps) => {
         const rangesBySentence = useMemo(() => {
             const rangesByIndex = new Map<
@@ -198,6 +216,12 @@ export const DocumentText = memo(
             }
             return separatorSegments;
         }, [layout.segments, rangesBySentence]);
+        const firstExcerptSegment = useMemo(
+            () =>
+                searchHits.find((hit) => hit.kind === 'excerpt')?.idx ??
+                undefined,
+            [searchHits],
+        );
 
         return (
             <div ref={containerRef} className="flex-1 pb-12">
@@ -218,6 +242,8 @@ export const DocumentText = memo(
                         highlightSeparator={excerptSeparatorSegments.has(
                             segment.idx,
                         )}
+                        showBackButton={segment.idx === firstExcerptSegment}
+                        onBackToSimilarity={onBackToSimilarity}
                     />
                 ))}
             </div>

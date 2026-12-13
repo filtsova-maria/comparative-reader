@@ -27,12 +27,19 @@ interface DocumentPaneProps {
         entityIds: string[],
     ) => void;
     highlightedExcerpt?: SimilarSegmentHit;
+    selectionToRestore?: {
+        text: string;
+        nonce: number;
+    };
+    onBackToSimilarity?: () => void;
 }
 
 export const DocumentPane = ({
     role,
     onSelectionChange,
     highlightedExcerpt,
+    selectionToRestore,
+    onBackToSimilarity,
 }: DocumentPaneProps) => {
     const {
         id: docId,
@@ -59,7 +66,8 @@ export const DocumentPane = ({
     const { target } = parseReaderUrl(new URLSearchParams(location.search));
     const showTargetPicker = role === 'source' && !target.id;
     const textRef = useRef<HTMLDivElement>(null);
-    const [selection, clearSelection] = useTextSelection(textRef);
+    const [selection, clearSelection, restoreSelection] =
+        useTextSelection(textRef);
     const previousDocumentId = useRef(docId);
     const searchOccurrenceKey = `${docId}\u0000${debouncedSearch}`;
     const [searchOccurrenceState, setSearchOccurrenceState] = useState<{
@@ -161,6 +169,11 @@ export const DocumentPane = ({
             selection.entityIds,
         );
     }, [clearSelection, docId, onSelectionChange, selection]);
+    useEffect(() => {
+        if (selectionToRestore) {
+            restoreSelection(selectionToRestore.text);
+        }
+    }, [restoreSelection, selectionToRestore]);
 
     return (
         <section
@@ -228,6 +241,7 @@ export const DocumentPane = ({
                             highlightedExcerpt={highlightedExcerpt}
                             onAnchorChange={onAnchorChange}
                             textRef={textRef}
+                            onBackToSimilarity={onBackToSimilarity}
                         />
                     </div>
                 )}

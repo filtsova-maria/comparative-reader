@@ -94,7 +94,7 @@ function selectionMetadata(
 /** Track the text selected inside `containerRef`, committed on pointer/key up. */
 export function useTextSelection(
     containerRef: RefObject<HTMLElement | null>,
-): [TextSelection, () => void] {
+): [TextSelection, () => void, (text: string) => void] {
     const [selection, setSelection] = useState<TextSelection>({
         text: '',
         keywords: [],
@@ -137,5 +137,71 @@ export function useTextSelection(
         () => setSelection({ text: '', keywords: [], entityIds: [] }),
         [],
     );
-    return [selection, clear];
+    const restore = useCallback(
+        (text: string) => {
+            const container = containerRef.current;
+            const current = window.getSelection();
+            if (!container || !current) {
+                return;
+            }
+
+            const query = normalizeSelection(text);
+            if (!query) {
+                return;
+            }
+
+            const walker = document.createTreeWalker(
+                container,
+                NodeFilter.SHOW_TEXT,
+            );
+            const normalizedCharacters: Array<{
+                node: Text;
+                offset: number;
+            }> = [];
+            let normalizedText = '';
+            let pendingWhitespace = false;
+            let node: Text | null;
+            while ((node = walker.nextNode() as Text | null)) {
+                for (let offset = 0; offset < node.data.length; offset += 1) {
+                    if (/\s/.test(node.data[offset])) {
+                        pendingWhitespace = normalizedText.length > 0;
+                    } else {
+                        if (pendingWhitespace) {
+                            normalizedText += ' ';
+                            normalizedCharacters.push({
+                                node,
+                                offset: offset - 1,
+                            });
+                            pendingWhitespace = false;
+                        }
+                        normalizedText += node.data[offset];
+                        normalizedCharacters.push({ node, offset });
+                    }
+                }
+            }
+
+            const matchStart = normalizedText.indexOf(query);
+            if (matchStart < 0) {
+                return;
+            }
+            const matchEnd = matchStart + query.length;
+            const start = normalizedCharacters[matchStart];
+            const end = normalizedCharacters[matchEnd - 1];
+            if (!start || !end) {
+                return;
+            }
+
+            const range = document.createRange();
+            range.setStart(start.node, start.offset);
+            range.setEnd(end.node, end.offset + 1);
+            current.removeAllRanges();
+            current.addRange(range);
+            setSelection({
+                text: query,
+                ...selectionMetadata(current, container),
+            });
+        },
+        [containerRef],
+    );
+    return [selection, clear, restore];
 }

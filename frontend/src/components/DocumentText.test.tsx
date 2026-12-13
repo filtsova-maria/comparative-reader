@@ -140,6 +140,36 @@ describe('DocumentText', () => {
         expect(markup).toContain('<mark class="bg-blue-300">help</mark>');
     });
 
+    it('adds one back button to the first similarity excerpt range', () => {
+        const layout = buildDocumentLayout([
+            sentence(4, 'first sentence'),
+            sentence(5, 'second sentence'),
+        ]);
+        const markup = renderToStaticMarkup(
+            <DocumentText
+                layout={layout}
+                idPrefix="source"
+                searchHits={[
+                    {
+                        idx: 4,
+                        kind: 'excerpt',
+                        ranges: [{ start: 0, end: 14 }],
+                    },
+                    {
+                        idx: 5,
+                        kind: 'excerpt',
+                        ranges: [{ start: 0, end: 15 }],
+                    },
+                ]}
+                onBackToSimilarity={() => undefined}
+            />,
+        );
+
+        expect(
+            markup.match(/aria-label="Return to source similarity query"/g),
+        ).toHaveLength(1);
+    });
+
     it('highlights the separator between continuous excerpt sentences', () => {
         const layout = buildDocumentLayout([
             sentence(4, 'first sentence'),
