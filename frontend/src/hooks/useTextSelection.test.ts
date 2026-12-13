@@ -1,9 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import {
-    MAX_SELECTION_CHARS,
-    normalizeSelection,
-    replaceSelectionRange,
-} from './useTextSelection';
+import { describe, expect, it } from 'vitest';
+import { MAX_SELECTION_CHARS, normalizeSelection } from './useTextSelection';
 
 describe('normalizeSelection', () => {
     it('collapses whitespace across sentence spans', () => {
@@ -20,20 +16,5 @@ describe('normalizeSelection', () => {
         expect(normalizeSelection('x'.repeat(5000))).toHaveLength(
             MAX_SELECTION_CHARS,
         );
-    });
-});
-
-describe('replaceSelectionRange', () => {
-    it('replaces the browser selection with the expanded sentence range', () => {
-        const selection = {
-            removeAllRanges: vi.fn(),
-            addRange: vi.fn(),
-        };
-        const range = {} as Range;
-
-        replaceSelectionRange(selection, range);
-
-        expect(selection.removeAllRanges).toHaveBeenCalledOnce();
-        expect(selection.addRange).toHaveBeenCalledWith(range);
     });
 });

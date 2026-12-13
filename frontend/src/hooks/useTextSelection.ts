@@ -23,10 +23,6 @@ export interface SelectionKeyword {
     label: string;
 }
 
-interface ExpandedSelection extends TextSelection {
-    range: Range | null;
-}
-
 function sentenceElementAt(
     node: Node,
     container: HTMLElement,
@@ -36,34 +32,19 @@ function sentenceElementAt(
     return sentence && container.contains(sentence) ? sentence : null;
 }
 
-function expandSelectionToSentences(
+function selectionMetadata(
     selection: Selection,
     container: HTMLElement,
-): ExpandedSelection {
+): Pick<TextSelection, 'keywords' | 'entityIds'> {
     if (selection.rangeCount === 0) {
-        return {
-            text: selection.toString(),
-            keywords: [],
-            entityIds: [],
-            range: null,
-        };
+        return { keywords: [], entityIds: [] };
     }
-
     const range = selection.getRangeAt(0);
     const firstSentence = sentenceElementAt(range.startContainer, container);
     const lastSentence = sentenceElementAt(range.endContainer, container);
     if (!firstSentence || !lastSentence) {
-        return {
-            text: selection.toString(),
-            keywords: [],
-            entityIds: [],
-            range: null,
-        };
+        return { keywords: [], entityIds: [] };
     }
-
-    const expandedRange = document.createRange();
-    expandedRange.setStart(firstSentence, 0);
-    expandedRange.setEnd(lastSentence, lastSentence.childNodes.length);
     const sentences = Array.from(
         container.querySelectorAll<HTMLElement>('[data-segment-index]'),
     );
@@ -105,19 +86,9 @@ function expandSelectionToSentences(
     }
 
     return {
-        text: expandedRange.toString(),
         keywords: [...keywords.values()],
         entityIds: [...entityIds],
-        range: expandedRange,
     };
-}
-
-export function replaceSelectionRange(
-    selection: Pick<Selection, 'removeAllRanges' | 'addRange'>,
-    range: Range,
-): void {
-    selection.removeAllRanges();
-    selection.addRange(range);
 }
 
 /** Track the text selected inside `containerRef`, committed on pointer/key up. */
@@ -145,16 +116,12 @@ export function useTextSelection(
             ) {
                 return;
             }
-            const expanded = expandSelectionToSentences(current, container);
-            const text = normalizeSelection(expanded.text);
+            const text = normalizeSelection(current.toString());
             if (text) {
-                if (expanded.range) {
-                    replaceSelectionRange(current, expanded.range);
-                }
+                const metadata = selectionMetadata(current, container);
                 setSelection({
                     text,
-                    keywords: expanded.keywords,
-                    entityIds: expanded.entityIds,
+                    ...metadata,
                 });
             }
         };
