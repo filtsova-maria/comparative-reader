@@ -108,8 +108,16 @@ describe('buildExcerptHighlights', () => {
                 sentence_end_idx: 1,
             }),
         ).toEqual([
-            { idx: 0, ranges: [{ start: 2, end: 9 }] },
-            { idx: 1, ranges: [{ start: 0, end: 5 }] },
+            {
+                idx: 0,
+                kind: 'excerpt',
+                ranges: [{ start: 2, end: 9 }],
+            },
+            {
+                idx: 1,
+                kind: 'excerpt',
+                ranges: [{ start: 0, end: 5 }],
+            },
         ]);
     });
 });

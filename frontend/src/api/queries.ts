@@ -117,6 +117,7 @@ export function useSimilarSegments(
     text: string,
     sourceKeywordIds: number[],
     sourceEntityIds: string[],
+    targetLanguage = '',
 ) {
     return useQuery({
         queryKey: [
@@ -125,6 +126,7 @@ export function useSimilarSegments(
             text,
             sourceKeywordIds,
             sourceEntityIds,
+            targetLanguage,
         ] as const,
         queryFn: ({ signal }) =>
             findSimilarSegments(
@@ -133,6 +135,7 @@ export function useSimilarSegments(
                     text,
                     source_keyword_ids: sourceKeywordIds,
                     source_entity_ids: sourceEntityIds,
+                    target_language: targetLanguage || undefined,
                 },
                 signal,
             ),

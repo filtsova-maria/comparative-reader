@@ -76,4 +76,28 @@ describe('findSimilarSegments', () => {
             signal: undefined,
         });
     });
+
+    it('sends an optional target language', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValue(new Response('{}', { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await findSimilarSegments({
+            source_document_id: '6052',
+            text: 'They lived in Berlin.',
+            target_language: 'English',
+        });
+
+        expect(fetchMock).toHaveBeenCalledWith('/api/search/similar-segments', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                source_document_id: '6052',
+                text: 'They lived in Berlin.',
+                target_language: 'English',
+            }),
+            signal: undefined,
+        });
+    });
 });

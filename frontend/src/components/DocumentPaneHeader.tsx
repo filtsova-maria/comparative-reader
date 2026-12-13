@@ -1,5 +1,9 @@
 import { faFileLines } from '@fortawesome/free-regular-svg-icons';
-import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
+import {
+    faChevronLeft,
+    faChevronRight,
+    faMagnifyingGlass,
+} from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { Link } from 'react-router';
 import { buildBrowsePath, type ReaderRole } from '../readerUrl';
@@ -13,6 +17,10 @@ interface DocumentPaneHeaderProps {
     anchor: number;
     search: string;
     onSearchChange: (value: string) => void;
+    searchOccurrenceCount: number;
+    currentSearchOccurrence: number | null;
+    onPreviousSearchOccurrence: () => void;
+    onNextSearchOccurrence: () => void;
     showTargetPicker: boolean;
 }
 
@@ -49,6 +57,10 @@ export const DocumentPaneHeader = ({
     anchor,
     search,
     onSearchChange,
+    searchOccurrenceCount,
+    currentSearchOccurrence,
+    onPreviousSearchOccurrence,
+    onNextSearchOccurrence,
     showTargetPicker,
 }: DocumentPaneHeaderProps) => {
     const browsePath = buildBrowsePath(role);
@@ -99,6 +111,40 @@ export const DocumentPaneHeader = ({
                     placeholder="Search document"
                     className="min-h-10 min-w-0 flex-1 bg-white px-3 py-2 font-inherit text-inherit"
                 />
+                {searchOccurrenceCount > 0 && (
+                    <>
+                        <span className="shrink-0 text-xs tabular-nums text-gray-600">
+                            {(currentSearchOccurrence ?? 0) + 1} /{' '}
+                            {searchOccurrenceCount}
+                        </span>
+                        <button
+                            type="button"
+                            aria-label="Previous search occurrence"
+                            title="Previous search occurrence"
+                            onClick={onPreviousSearchOccurrence}
+                            className="grid h-8 w-8 shrink-0 place-items-center rounded hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+                        >
+                            <FontAwesomeIcon
+                                icon={faChevronLeft}
+                                aria-hidden="true"
+                                className="h-4 w-4"
+                            />
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Next search occurrence"
+                            title="Next search occurrence"
+                            onClick={onNextSearchOccurrence}
+                            className="grid h-8 w-8 shrink-0 place-items-center rounded hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+                        >
+                            <FontAwesomeIcon
+                                icon={faChevronRight}
+                                aria-hidden="true"
+                                className="h-4 w-4"
+                            />
+                        </button>
+                    </>
+                )}
             </div>
         </div>
     );

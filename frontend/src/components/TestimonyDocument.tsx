@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type RefObject } from 'react';
 import type { SimilarSegmentHit, TestimonyData } from '../api/types';
 import type { ReaderRole } from '../readerUrl';
 import { DocumentText } from './DocumentText';
@@ -9,14 +9,20 @@ import {
     type DocumentTextHit,
 } from './documentModel';
 import { useDocumentPosition } from './useDocumentPosition';
+import type { Range } from '../api/types';
 
 interface TestimonyDocumentProps {
     data: TestimonyData;
     anchor: number;
     role: ReaderRole;
     searchHits?: DocumentTextHit[];
+    currentSearchOccurrence?: {
+        idx: number;
+        range: Range;
+    };
     highlightedExcerpt?: SimilarSegmentHit;
     onAnchorChange: (anchor: number) => void;
+    textRef: RefObject<HTMLDivElement | null>;
 }
 
 export const TestimonyDocument = ({
@@ -24,8 +30,10 @@ export const TestimonyDocument = ({
     anchor,
     role,
     searchHits,
+    currentSearchOccurrence,
     highlightedExcerpt,
     onAnchorChange,
+    textRef,
 }: TestimonyDocumentProps) => {
     const layout = useMemo(
         () => buildDocumentLayout(data.sentences),
@@ -62,7 +70,9 @@ export const TestimonyDocument = ({
             <DocumentText
                 layout={layout}
                 idPrefix={role}
+                containerRef={textRef}
                 searchHits={textHits}
+                currentSearchOccurrence={currentSearchOccurrence}
             />
             {currentPosition && (
                 <TapeFooter

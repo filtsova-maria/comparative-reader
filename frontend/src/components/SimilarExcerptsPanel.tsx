@@ -1,5 +1,9 @@
-import { useEffect } from 'react';
-import { useSimilarSegments, useTestimonyMetadata } from '../api/queries';
+import { useEffect, useState } from 'react';
+import {
+    useSimilarSegments,
+    useTestimonyLanguages,
+    useTestimonyMetadata,
+} from '../api/queries';
 import type { SimilarSegmentHit } from '../api/types';
 import type { SelectionKeyword } from '../hooks/useTextSelection';
 import { BookmarkToggle } from './BookmarkToggle';
@@ -36,11 +40,14 @@ export const SimilarExcerptsPanel = ({
     onOpen,
     onClose,
 }: SimilarExcerptsPanelProps) => {
+    const [language, setLanguage] = useState('');
+    const languagesQuery = useTestimonyLanguages();
     const query = useSimilarSegments(
         documentId,
         selection,
         keywords.map((keyword) => keyword.id),
         entityIds,
+        language,
     );
     const showToast = useToast();
 
@@ -103,6 +110,24 @@ export const SimilarExcerptsPanel = ({
                             ))}
                         </div>
                     )}
+                    <label className="mt-2 flex items-center gap-2 text-xs text-gray-600">
+                        <span>Language</span>
+                        <select
+                            value={language}
+                            onChange={(event) =>
+                                setLanguage(event.target.value)
+                            }
+                            disabled={languagesQuery.isPending}
+                            className="min-h-8 rounded border border-gray-400 bg-white px-2 py-1 text-xs text-gray-700"
+                        >
+                            <option value="">All languages</option>
+                            {languagesQuery.data?.map((option) => (
+                                <option key={option} value={option}>
+                                    {option}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
                 </div>
                 <button
                     type="button"

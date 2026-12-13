@@ -10,7 +10,7 @@ import { parseReaderUrl, type ReaderRole } from '../readerUrl';
 import { TestimonyDocument } from './TestimonyDocument';
 import { DocumentPaneHeader } from './DocumentPaneHeader';
 import { SearchResultsPopover } from './SearchResultsPopover';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SimilarSegmentHit } from '../api/types';
 import {
     useTextSelection,
@@ -61,6 +61,77 @@ export const DocumentPane = ({
     const textRef = useRef<HTMLDivElement>(null);
     const [selection, clearSelection] = useTextSelection(textRef);
     const previousDocumentId = useRef(docId);
+    const searchOccurrenceKey = `${docId}\u0000${debouncedSearch}`;
+    const [searchOccurrenceState, setSearchOccurrenceState] = useState<{
+        key: string;
+        index: number | null;
+    }>({ key: '', index: null });
+    const searchOccurrences = useMemo(
+        () =>
+            hasCurrentSearch && searchQuery.isSuccess
+                ? searchQuery.data.hits.flatMap((hit, hitIndex) =>
+                      hit.ranges.map((range) => ({
+                          hitIndex,
+                          idx: hit.idx,
+                          anchor: hit.anchor,
+                          range,
+                      })),
+                  )
+                : [],
+        [hasCurrentSearch, searchQuery.data, searchQuery.isSuccess],
+    );
+    const currentSearchOccurrenceIndex =
+        searchOccurrenceState.key === searchOccurrenceKey
+            ? searchOccurrenceState.index
+            : null;
+    const matchingSearchOccurrenceIndex = searchOccurrences.findIndex(
+        (occurrence) => occurrence.anchor === anchor,
+    );
+    const effectiveSearchOccurrenceIndex =
+        currentSearchOccurrenceIndex ??
+        (searchOccurrences.length > 0
+            ? matchingSearchOccurrenceIndex >= 0
+                ? matchingSearchOccurrenceIndex
+                : 0
+            : null);
+    const currentSearchOccurrence =
+        effectiveSearchOccurrenceIndex === null
+            ? undefined
+            : searchOccurrences[effectiveSearchOccurrenceIndex];
+    const navigateSearchOccurrence = useCallback(
+        (direction: -1 | 1) => {
+            if (searchOccurrences.length === 0) {
+                return;
+            }
+            const currentIndex = effectiveSearchOccurrenceIndex ?? 0;
+            const nextIndex =
+                (currentIndex + direction + searchOccurrences.length) %
+                searchOccurrences.length;
+            setSearchOccurrenceState({
+                key: searchOccurrenceKey,
+                index: nextIndex,
+            });
+            onAnchorChange(searchOccurrences[nextIndex].anchor);
+        },
+        [
+            effectiveSearchOccurrenceIndex,
+            onAnchorChange,
+            searchOccurrenceKey,
+            searchOccurrences,
+        ],
+    );
+    const selectSearchHit = useCallback(
+        (hitIndex: number) => {
+            const occurrenceIndex = searchOccurrences.findIndex(
+                (occurrence) => occurrence.hitIndex === hitIndex,
+            );
+            setSearchOccurrenceState({
+                key: searchOccurrenceKey,
+                index: occurrenceIndex >= 0 ? occurrenceIndex : null,
+            });
+        },
+        [searchOccurrenceKey, searchOccurrences],
+    );
     useEffect(() => {
         if (!docId) {
             return;
@@ -103,6 +174,7 @@ export const DocumentPane = ({
                 error={searchQuery.isError ? searchQuery.error : null}
                 result={searchQuery.isSuccess ? searchQuery.data : null}
                 onAnchorChange={onAnchorChange}
+                onHitSelect={selectSearchHit}
             >
                 <DocumentPaneHeader
                     title={testimonyName}
@@ -112,6 +184,12 @@ export const DocumentPane = ({
                     anchor={anchor}
                     search={search}
                     onSearchChange={onSearchChange}
+                    searchOccurrenceCount={searchOccurrences.length}
+                    currentSearchOccurrence={effectiveSearchOccurrenceIndex}
+                    onPreviousSearchOccurrence={() =>
+                        navigateSearchOccurrence(-1)
+                    }
+                    onNextSearchOccurrence={() => navigateSearchOccurrence(1)}
                     showTargetPicker={showTargetPicker}
                 />
             </SearchResultsPopover>
@@ -129,7 +207,7 @@ export const DocumentPane = ({
             {testimonyQuery.isSuccess &&
                 !isSwitchingDocument &&
                 !testimonyQuery.isFetching && (
-                    <div ref={textRef} className="lg:min-h-0 lg:flex-1">
+                    <div className="lg:min-h-0 lg:flex-1">
                         <TestimonyDocument
                             data={testimonyQuery.data}
                             anchor={anchor}
@@ -139,8 +217,17 @@ export const DocumentPane = ({
                                     ? searchQuery.data.hits
                                     : undefined
                             }
+                            currentSearchOccurrence={
+                                currentSearchOccurrence
+                                    ? {
+                                          idx: currentSearchOccurrence.idx,
+                                          range: currentSearchOccurrence.range,
+                                      }
+                                    : undefined
+                            }
                             highlightedExcerpt={highlightedExcerpt}
                             onAnchorChange={onAnchorChange}
+                            textRef={textRef}
                         />
                     </div>
                 )}

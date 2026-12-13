@@ -26,6 +26,7 @@ export interface DocumentLayout {
 export interface DocumentTextHit {
     idx: number;
     ranges: Range[];
+    kind?: 'excerpt';
 }
 
 function utf16Offset(text: string, codePointOffset: number): number {
@@ -61,6 +62,7 @@ export function buildExcerptHighlights(
         return [
             {
                 idx: sentence.idx,
+                kind: 'excerpt',
                 ranges: [
                     {
                         start: utf16Offset(

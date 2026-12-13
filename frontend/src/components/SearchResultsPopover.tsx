@@ -9,6 +9,7 @@ interface SearchResultsPopoverProps {
     error: Error | null;
     result: TestimonySearchResponse | null;
     onAnchorChange: (anchor: number) => void;
+    onHitSelect: (hitIndex: number) => void;
 }
 
 export const SearchResultsPopover = ({
@@ -18,6 +19,7 @@ export const SearchResultsPopover = ({
     error,
     result,
     onAnchorChange,
+    onHitSelect,
 }: SearchResultsPopoverProps) => {
     const [isOpen, setIsOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
@@ -112,6 +114,7 @@ export const SearchResultsPopover = ({
                                                 className="w-full rounded border border-gray-200 px-3 py-2 text-left hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
                                                 onClick={() => {
                                                     setIsOpen(false);
+                                                    onHitSelect(index);
                                                     onAnchorChange(hit.anchor);
                                                 }}
                                             >

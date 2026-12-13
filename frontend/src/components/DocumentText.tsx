@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, type RefObject } from 'react';
 import type { Range, TestimonySearchResponse } from '../api/types';
 import type { DocumentLayout, TranscriptSegment } from './documentModel';
 import { HighlightedText } from './HighlightedText';
@@ -6,7 +6,9 @@ import { HighlightedText } from './HighlightedText';
 type SearchHit = Pick<
     TestimonySearchResponse['hits'][number],
     'idx' | 'ranges'
->;
+> & {
+    kind?: 'excerpt';
+};
 
 const EMPTY_SEARCH_HITS: SearchHit[] = [];
 
@@ -14,10 +16,20 @@ interface DocumentSegmentProps {
     segment: TranscriptSegment;
     idPrefix: string;
     ranges?: Range[];
+    currentRange?: Range;
+    excerptRanges?: Range[];
+    highlightSeparator?: boolean;
 }
 
 const DocumentSegment = memo(
-    ({ segment, idPrefix, ranges }: DocumentSegmentProps) => {
+    ({
+        segment,
+        idPrefix,
+        ranges,
+        currentRange,
+        excerptRanges,
+        highlightSeparator,
+    }: DocumentSegmentProps) => {
         let textOffset = 0;
         const parts = segment.parts.map((part, index) => {
             const text = typeof part === 'string' ? part : part.text;
@@ -36,13 +48,39 @@ const DocumentSegment = memo(
                       ]
                     : [];
             });
+            const localExcerptRanges = (excerptRanges ?? []).flatMap(
+                (range) => {
+                    const overlapStart = Math.max(start, range.start);
+                    const overlapEnd = Math.min(end, range.end);
+                    return overlapStart < overlapEnd
+                        ? [
+                              {
+                                  start: overlapStart - start,
+                                  end: overlapEnd - start,
+                              },
+                          ]
+                        : [];
+                },
+            );
+            const localCurrentRange =
+                currentRange &&
+                Math.max(start, currentRange.start) <
+                    Math.min(end, currentRange.end)
+                    ? {
+                          start: Math.max(start, currentRange.start) - start,
+                          end: Math.min(end, currentRange.end) - start,
+                      }
+                    : undefined;
 
             if (typeof part === 'string') {
-                return localRanges.length > 0 ? (
+                return localRanges.length > 0 ||
+                    localExcerptRanges.length > 0 ? (
                     <HighlightedText
                         key={`text-${index}`}
                         text={part}
                         ranges={localRanges}
+                        currentRange={localCurrentRange}
+                        excerptRanges={localExcerptRanges}
                     />
                 ) : (
                     part
@@ -55,10 +93,12 @@ const DocumentSegment = memo(
                     id={`${idPrefix}-word-${part.index}`}
                     data-word-index={part.index}
                 >
-                    {localRanges.length > 0 ? (
+                    {localRanges.length > 0 || localExcerptRanges.length > 0 ? (
                         <HighlightedText
                             text={part.text}
                             ranges={localRanges}
+                            currentRange={localCurrentRange}
+                            excerptRanges={localExcerptRanges}
                         />
                     ) : (
                         part.text
@@ -78,7 +118,12 @@ const DocumentSegment = memo(
                 {segment.dividerBefore && (
                     <hr className="my-4 border-gray-300" />
                 )}
-                {parts}{' '}
+                {parts}
+                {highlightSeparator ? (
+                    <mark className="bg-gray-200"> </mark>
+                ) : (
+                    ' '
+                )}
             </span>
         );
     },
@@ -87,33 +132,92 @@ const DocumentSegment = memo(
 interface DocumentTextProps {
     layout: DocumentLayout;
     idPrefix: string;
+    containerRef?: RefObject<HTMLDivElement | null>;
     searchHits?: SearchHit[];
+    currentSearchOccurrence?: {
+        idx: number;
+        range: Range;
+    };
 }
 
 export const DocumentText = memo(
     ({
         layout,
         idPrefix,
+        containerRef,
         searchHits = EMPTY_SEARCH_HITS,
+        currentSearchOccurrence,
     }: DocumentTextProps) => {
         const rangesBySentence = useMemo(() => {
-            const rangesByIndex = new Map<number, Range[]>();
+            const rangesByIndex = new Map<
+                number,
+                { search: Range[]; excerpt: Range[] }
+            >();
             for (const hit of searchHits) {
-                const ranges = rangesByIndex.get(hit.idx) ?? [];
-                ranges.push(...hit.ranges);
+                const ranges = rangesByIndex.get(hit.idx) ?? {
+                    search: [],
+                    excerpt: [],
+                };
+                ranges[hit.kind === 'excerpt' ? 'excerpt' : 'search'].push(
+                    ...hit.ranges,
+                );
                 rangesByIndex.set(hit.idx, ranges);
             }
             return rangesByIndex;
         }, [searchHits]);
+        const excerptSeparatorSegments = useMemo(() => {
+            const separatorSegments = new Set<number>();
+            for (
+                let index = 0;
+                index < layout.segments.length - 1;
+                index += 1
+            ) {
+                const previousSegment = layout.segments[index];
+                const currentSegment = layout.segments[index + 1];
+                const previousTextLength = previousSegment.parts.reduce(
+                    (length, part) =>
+                        length +
+                        (typeof part === 'string'
+                            ? part.length
+                            : part.text.length),
+                    0,
+                );
+                const previousExcerptRanges =
+                    rangesBySentence.get(previousSegment.idx)?.excerpt ?? [];
+                const currentExcerptRanges =
+                    rangesBySentence.get(currentSegment.idx)?.excerpt ?? [];
+                const excerptContinues =
+                    previousExcerptRanges.some(
+                        (range) => range.end === previousTextLength,
+                    ) &&
+                    currentExcerptRanges.some((range) => range.start === 0);
+
+                if (excerptContinues) {
+                    separatorSegments.add(previousSegment.idx);
+                }
+            }
+            return separatorSegments;
+        }, [layout.segments, rangesBySentence]);
 
         return (
-            <div className="flex-1 pb-12">
+            <div ref={containerRef} className="flex-1 pb-12">
                 {layout.segments.map((segment) => (
                     <DocumentSegment
                         key={segment.idx}
                         segment={segment}
                         idPrefix={idPrefix}
-                        ranges={rangesBySentence.get(segment.idx)}
+                        ranges={rangesBySentence.get(segment.idx)?.search}
+                        excerptRanges={
+                            rangesBySentence.get(segment.idx)?.excerpt
+                        }
+                        currentRange={
+                            currentSearchOccurrence?.idx === segment.idx
+                                ? currentSearchOccurrence.range
+                                : undefined
+                        }
+                        highlightSeparator={excerptSeparatorSegments.has(
+                            segment.idx,
+                        )}
                     />
                 ))}
             </div>

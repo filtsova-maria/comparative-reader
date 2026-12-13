@@ -43,14 +43,14 @@ describe('DocumentText', () => {
             />,
         );
 
-        expect(markup.match(/<mark class="bg-blue-200">/g)).toHaveLength(2);
+        expect(markup.match(/<mark class="bg-blue-300">/g)).toHaveLength(2);
         expect(
-            markup.match(/<mark class="bg-blue-200">he<\/mark>/g),
+            markup.match(/<mark class="bg-blue-300">he<\/mark>/g),
         ).toHaveLength(2);
         expect(markup).toContain('data-word-index="1"');
         expect(markup).toContain('data-word-index="2"');
         expect(markup).toContain('data-entity-ids="[&quot;LOC_BERLIN&quot;]"');
-        expect(markup).not.toContain('<mark class="bg-blue-200"> </mark>');
+        expect(markup).not.toContain('<mark class="bg-blue-300"> </mark>');
     });
 
     it('highlights spaces within a continuous excerpt range', () => {
@@ -63,6 +63,109 @@ describe('DocumentText', () => {
             />,
         );
 
-        expect(markup).toContain('<mark class="bg-blue-200"> </mark>');
+        expect(markup).toContain('<mark class="bg-blue-300"> </mark>');
+    });
+
+    it('colors the current search occurrence differently', () => {
+        const layout = buildDocumentLayout([sentence(4, 'hello help')]);
+        const markup = renderToStaticMarkup(
+            <DocumentText
+                layout={layout}
+                idPrefix="source"
+                searchHits={[
+                    {
+                        idx: 4,
+                        ranges: [
+                            { start: 0, end: 5 },
+                            { start: 6, end: 10 },
+                        ],
+                    },
+                ]}
+                currentSearchOccurrence={{
+                    idx: 4,
+                    range: { start: 6, end: 10 },
+                }}
+            />,
+        );
+
+        expect(markup).toContain('<mark class="bg-blue-300">hello</mark>');
+        expect(markup).toContain('<mark class="bg-amber-300">help</mark>');
+    });
+
+    it('uses a neutral color for similarity excerpt highlights', () => {
+        const layout = buildDocumentLayout([sentence(4, 'hello help')]);
+        const markup = renderToStaticMarkup(
+            <DocumentText
+                layout={layout}
+                idPrefix="source"
+                searchHits={[
+                    {
+                        idx: 4,
+                        ranges: [{ start: 0, end: 5 }],
+                    },
+                    {
+                        idx: 4,
+                        kind: 'excerpt',
+                        ranges: [{ start: 6, end: 10 }],
+                    },
+                ]}
+            />,
+        );
+
+        expect(markup).toContain('<mark class="bg-blue-300">hello</mark>');
+        expect(markup).toContain('<mark class="bg-gray-200">help</mark>');
+    });
+
+    it('lets regular search highlights override similarity excerpts', () => {
+        const layout = buildDocumentLayout([sentence(4, 'hello help')]);
+        const markup = renderToStaticMarkup(
+            <DocumentText
+                layout={layout}
+                idPrefix="source"
+                searchHits={[
+                    {
+                        idx: 4,
+                        ranges: [{ start: 6, end: 10 }],
+                    },
+                    {
+                        idx: 4,
+                        kind: 'excerpt',
+                        ranges: [{ start: 0, end: 10 }],
+                    },
+                ]}
+            />,
+        );
+
+        expect(markup).toContain('<mark class="bg-gray-200">hello</mark>');
+        expect(markup).toContain('<mark class="bg-blue-300">help</mark>');
+    });
+
+    it('highlights the separator between continuous excerpt sentences', () => {
+        const layout = buildDocumentLayout([
+            sentence(4, 'first sentence'),
+            sentence(5, 'second sentence'),
+        ]);
+        const markup = renderToStaticMarkup(
+            <DocumentText
+                layout={layout}
+                idPrefix="source"
+                searchHits={[
+                    {
+                        idx: 4,
+                        kind: 'excerpt',
+                        ranges: [{ start: 0, end: 14 }],
+                    },
+                    {
+                        idx: 5,
+                        kind: 'excerpt',
+                        ranges: [{ start: 0, end: 15 }],
+                    },
+                ]}
+            />,
+        );
+
+        expect(markup).toContain(
+            '<mark class="bg-gray-200"> </mark></span><span data-segment-index="5"',
+        );
     });
 });
