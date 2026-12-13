@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { faRightLeft } from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft, faRightLeft } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { DocumentPane } from '../components/DocumentPane';
 import { BookmarkTabs } from '../components/BookmarkTabs';
@@ -126,7 +126,8 @@ const ReaderContent = () => {
         updateBookmarkState,
     ]);
 
-    const showingTargetDocument = Boolean(target.id && !similaritySelection);
+    const hasSimilarityHighlight =
+        highlightedExcerpt?.document_id === target.id;
 
     return (
         <>
@@ -152,21 +153,32 @@ const ReaderContent = () => {
                         selectionToRestore={sourceSelectionRestore ?? undefined}
                     />
                     {target.id && (
-                        <div className="grid place-items-center">
-                            {showingTargetDocument && (
-                                <button
-                                    type="button"
-                                    onClick={handleSwapDocuments}
-                                    aria-label="Swap source and target documents"
-                                    title="Swap source and target documents"
-                                    className="grid h-8 w-8 place-items-center rounded border border-gray-400 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
-                                >
-                                    <FontAwesomeIcon
-                                        icon={faRightLeft}
-                                        aria-hidden="true"
-                                    />
-                                </button>
-                            )}
+                        <div className="flex h-full flex-col items-center justify-center gap-2">
+                            <button
+                                type="button"
+                                onClick={handleSwapDocuments}
+                                aria-label="Swap source and target documents"
+                                title="Swap source and target documents"
+                                className="grid h-8 w-8 place-items-center rounded border border-gray-400 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+                            >
+                                <FontAwesomeIcon
+                                    icon={faRightLeft}
+                                    aria-hidden="true"
+                                />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleBackToSimilarity}
+                                disabled={!hasSimilarityHighlight}
+                                aria-label="Back to similar excerpts"
+                                title="Back to similar excerpts"
+                                className="grid h-8 w-8 place-items-center rounded border border-gray-400 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
+                            >
+                                <FontAwesomeIcon
+                                    icon={faArrowLeft}
+                                    aria-hidden="true"
+                                />
+                            </button>
                         </div>
                     )}
                     {target.id &&
@@ -185,14 +197,8 @@ const ReaderContent = () => {
                                 role="target"
                                 onSelectionChange={handleTargetSelection}
                                 highlightedExcerpt={
-                                    highlightedExcerpt?.document_id ===
-                                    target.id
+                                    hasSimilarityHighlight
                                         ? highlightedExcerpt
-                                        : undefined
-                                }
-                                onBackToSimilarity={
-                                    highlightedExcerpt
-                                        ? handleBackToSimilarity
                                         : undefined
                                 }
                             />

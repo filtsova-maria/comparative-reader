@@ -31,7 +31,6 @@ interface DocumentPaneProps {
         text: string;
         nonce: number;
     };
-    onBackToSimilarity?: () => void;
 }
 
 export const DocumentPane = ({
@@ -39,7 +38,6 @@ export const DocumentPane = ({
     onSelectionChange,
     highlightedExcerpt,
     selectionToRestore,
-    onBackToSimilarity,
 }: DocumentPaneProps) => {
     const {
         id: docId,
@@ -241,7 +239,6 @@ export const DocumentPane = ({
                             highlightedExcerpt={highlightedExcerpt}
                             onAnchorChange={onAnchorChange}
                             textRef={textRef}
-                            onBackToSimilarity={onBackToSimilarity}
                         />
                     </div>
                 )}

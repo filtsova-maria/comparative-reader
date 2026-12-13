@@ -23,7 +23,6 @@ interface TestimonyDocumentProps {
     highlightedExcerpt?: SimilarSegmentHit;
     onAnchorChange: (anchor: number) => void;
     textRef: RefObject<HTMLDivElement | null>;
-    onBackToSimilarity?: () => void;
 }
 
 export const TestimonyDocument = ({
@@ -35,7 +34,6 @@ export const TestimonyDocument = ({
     highlightedExcerpt,
     onAnchorChange,
     textRef,
-    onBackToSimilarity,
 }: TestimonyDocumentProps) => {
     const layout = useMemo(
         () => buildDocumentLayout(data.sentences),
@@ -75,7 +73,6 @@ export const TestimonyDocument = ({
                 containerRef={textRef}
                 searchHits={textHits}
                 currentSearchOccurrence={currentSearchOccurrence}
-                onBackToSimilarity={onBackToSimilarity}
             />
             {currentPosition && (
                 <TapeFooter
