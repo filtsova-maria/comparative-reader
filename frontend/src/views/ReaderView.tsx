@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { faArrowLeft, faRightLeft } from '@fortawesome/free-solid-svg-icons';
+import {
+    faArrowLeft,
+    faCircleQuestion,
+    faRightLeft,
+} from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { DocumentPane } from '../components/DocumentPane';
 import { BookmarkTabs } from '../components/BookmarkTabs';
@@ -17,6 +21,11 @@ import {
     useReaderUrlState,
 } from '../hooks/useReaderUrlState';
 import type { ReaderRole } from '../readerUrl';
+import {
+    hasTutorialBeenShown,
+    markTutorialShown,
+    TutorialWindow,
+} from '../components/TutorialWindow';
 
 interface SimilaritySelection {
     role: ReaderRole;
@@ -43,12 +52,20 @@ const ReaderContent = () => {
         text: string;
         nonce: number;
     } | null>(null);
+    const [isTutorialOpen, setIsTutorialOpen] = useState(
+        () => !hasTutorialBeenShown(),
+    );
 
     useEffect(() => {
         if (target.id) {
             updateBookmarkState(target.id, target.anchor, target.search);
         }
     }, [target.id, target.anchor, target.search, updateBookmarkState]);
+    useEffect(() => {
+        if (isTutorialOpen) {
+            markTutorialShown();
+        }
+    }, [isTutorialOpen]);
 
     const handleSourceSelection = useCallback(
         (text: string, keywords: SelectionKeyword[], entityIds: string[]) => {
@@ -131,6 +148,19 @@ const ReaderContent = () => {
 
     return (
         <>
+            <button
+                type="button"
+                onClick={() => setIsTutorialOpen(true)}
+                aria-label="Help"
+                title="Help"
+                className="fixed left-4 top-0 z-50 grid h-9 w-9 place-items-center rounded-b border border-gray-300 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+            >
+                <FontAwesomeIcon
+                    icon={faCircleQuestion}
+                    aria-hidden="true"
+                    className="h-4 w-4"
+                />
+            </button>
             <BookmarkTabs
                 sourceDocumentId={source.id}
                 activeDocumentId={target.id}
@@ -215,6 +245,10 @@ const ReaderContent = () => {
                     )}
                 </div>
             </div>
+            <TutorialWindow
+                isOpen={isTutorialOpen}
+                onClose={() => setIsTutorialOpen(false)}
+            />
         </>
     );
 };
