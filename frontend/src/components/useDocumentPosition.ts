@@ -30,6 +30,7 @@ export function useDocumentPosition({
     const scrollSourceRef = useRef<'user' | 'programmatic'>('user');
     const scrollFrameRef = useRef<number | null>(null);
     const lastWordIndexRef = useRef<number | null>(null);
+    const userScrollAnchorRef = useRef<number | null>(null);
     const pendingAnchorRef = useRef<number | null>(null);
     const anchorSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
         null,
@@ -72,12 +73,13 @@ export function useDocumentPosition({
                 anchorSyncTimeoutRef.current = null;
                 const pendingAnchor = pendingAnchorRef.current;
                 pendingAnchorRef.current = null;
-                if (pendingAnchor !== null) {
+                if (pendingAnchor !== null && pendingAnchor !== anchor) {
+                    userScrollAnchorRef.current = pendingAnchor;
                     onAnchorChange(pendingAnchor);
                 }
             }, ANCHOR_SYNC_DEBOUNCE_MS);
         },
-        [onAnchorChange],
+        [anchor, onAnchorChange],
     );
 
     const updatePosition = useCallback(
@@ -188,23 +190,27 @@ export function useDocumentPosition({
             return;
         }
 
-        const word = wordElements[anchor];
-        if (word) {
-            const containerRect = container.getBoundingClientRect();
-            const wordRect = word.getBoundingClientRect();
-            const offsetFromTop = wordRect.top - containerRect.top;
-            if (Math.abs(offsetFromTop) > 1) {
-                cancelPendingAnchorSync();
-                const previousScrollTop = container.scrollTop;
-                const nextScrollTop = Math.max(
-                    0,
-                    previousScrollTop + offsetFromTop,
-                );
-                if (nextScrollTop !== previousScrollTop) {
-                    scrollSourceRef.current = 'programmatic';
-                    container.scrollTo({ top: nextScrollTop });
-                    if (container.scrollTop === previousScrollTop) {
-                        scrollSourceRef.current = 'user';
+        const isUserScrollAnchor = userScrollAnchorRef.current === anchor;
+        userScrollAnchorRef.current = null;
+        if (!isUserScrollAnchor) {
+            const word = wordElements[anchor];
+            if (word) {
+                const containerRect = container.getBoundingClientRect();
+                const wordRect = word.getBoundingClientRect();
+                const offsetFromTop = wordRect.top - containerRect.top;
+                if (Math.abs(offsetFromTop) > 1) {
+                    cancelPendingAnchorSync();
+                    const previousScrollTop = container.scrollTop;
+                    const nextScrollTop = Math.max(
+                        0,
+                        previousScrollTop + offsetFromTop,
+                    );
+                    if (nextScrollTop !== previousScrollTop) {
+                        scrollSourceRef.current = 'programmatic';
+                        container.scrollTo({ top: nextScrollTop });
+                        if (container.scrollTop === previousScrollTop) {
+                            scrollSourceRef.current = 'user';
+                        }
                     }
                 }
             }
