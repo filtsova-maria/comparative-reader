@@ -54,7 +54,6 @@ export const TestimonyDocument = ({
         useDocumentPosition({
             layout,
             anchor,
-            idPrefix: role,
             onAnchorChange,
         });
     const tapeLength = currentPosition

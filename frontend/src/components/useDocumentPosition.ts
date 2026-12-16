@@ -6,16 +6,9 @@ interface DocumentPosition {
     seconds: number;
 }
 
-interface ActiveWord {
-    layout: DocumentLayout;
-    idPrefix: string;
-    index: number;
-}
-
 interface UseDocumentPositionProps {
     layout: DocumentLayout;
     anchor: number;
-    idPrefix: string;
     onAnchorChange: (anchor: number) => void;
 }
 
@@ -24,12 +17,13 @@ const ANCHOR_SYNC_DEBOUNCE_MS = 200;
 export function useDocumentPosition({
     layout,
     anchor,
-    idPrefix,
     onAnchorChange,
 }: UseDocumentPositionProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const wordElementsRef = useRef<HTMLElement[]>([]);
-    const activeWordRef = useRef<ActiveWord | null>(null);
+    const scrollSourceRef = useRef<'user' | 'programmatic'>('user');
+    const scrollFrameRef = useRef<number | null>(null);
+    const lastWordIndexRef = useRef<number | null>(null);
     const pendingAnchorRef = useRef<number | null>(null);
     const anchorSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
         null,
@@ -68,7 +62,7 @@ export function useDocumentPosition({
     );
 
     const updatePosition = useCallback(
-        (syncAnchor = true, deferAnchorSync = false) => {
+        (syncAnchor = true) => {
             const container = containerRef.current;
             const wordElements = wordElementsRef.current;
             if (
@@ -97,21 +91,10 @@ export function useDocumentPosition({
 
             const wordIndex = Math.min(low, wordElements.length - 1);
             const word = layout.words[wordIndex];
-            const activeWord = activeWordRef.current;
-            if (
-                !activeWord ||
-                activeWord.layout !== layout ||
-                activeWord.idPrefix !== idPrefix ||
-                activeWord.index !== wordIndex
-            ) {
-                activeWordRef.current = { layout, idPrefix, index: wordIndex };
+            if (lastWordIndexRef.current !== wordIndex) {
+                lastWordIndexRef.current = wordIndex;
                 if (syncAnchor) {
-                    if (deferAnchorSync) {
-                        scheduleAnchorSync(wordIndex);
-                    } else {
-                        cancelPendingAnchorSync();
-                        onAnchorChange(wordIndex);
-                    }
+                    scheduleAnchorSync(wordIndex);
                 }
             }
 
@@ -121,20 +104,31 @@ export function useDocumentPosition({
                     : { tape: word.tape, seconds: word.seconds },
             );
         },
-        [
-            cancelPendingAnchorSync,
-            idPrefix,
-            layout,
-            onAnchorChange,
-            scheduleAnchorSync,
-        ],
+        [layout, scheduleAnchorSync],
     );
-    const updateCurrentPosition = useCallback(
-        () => updatePosition(true, true),
-        [updatePosition],
-    );
+    const updateCurrentPosition = useCallback(() => {
+        if (scrollSourceRef.current === 'programmatic') {
+            scrollSourceRef.current = 'user';
+            return;
+        }
+        if (scrollFrameRef.current !== null) {
+            return;
+        }
+        scrollFrameRef.current = requestAnimationFrame(() => {
+            scrollFrameRef.current = null;
+            updatePosition();
+        });
+    }, [updatePosition]);
 
-    useEffect(() => cancelPendingAnchorSync, [cancelPendingAnchorSync]);
+    useEffect(
+        () => () => {
+            cancelPendingAnchorSync();
+            if (scrollFrameRef.current !== null) {
+                cancelAnimationFrame(scrollFrameRef.current);
+            }
+        },
+        [cancelPendingAnchorSync],
+    );
 
     useEffect(() => {
         const container = containerRef.current;
@@ -147,35 +141,50 @@ export function useDocumentPosition({
         );
         if (wordElementsRef.current.length === 0) {
             cancelPendingAnchorSync();
-            activeWordRef.current = null;
+            lastWordIndexRef.current = null;
             setCurrentPosition(null);
+        }
+    }, [cancelPendingAnchorSync, layout]);
+
+    useEffect(() => {
+        const container = containerRef.current;
+        const wordElements = wordElementsRef.current;
+        cancelPendingAnchorSync();
+        if (scrollFrameRef.current !== null) {
+            cancelAnimationFrame(scrollFrameRef.current);
+            scrollFrameRef.current = null;
+        }
+        if (!container || wordElements.length === 0) {
             return;
         }
 
-        const word = wordElementsRef.current[anchor];
-        const activeWord = activeWordRef.current;
-        const alreadyAtAnchor =
-            activeWord?.layout === layout &&
-            activeWord.idPrefix === idPrefix &&
-            activeWord.index === anchor;
-        const didScrollToAnchor = Boolean(word && !alreadyAtAnchor);
-        if (didScrollToAnchor && word) {
-            cancelPendingAnchorSync();
+        const word = wordElements[anchor];
+        if (word) {
+            const containerRect = container.getBoundingClientRect();
             const wordRect = word.getBoundingClientRect();
-            const containerTop = container.getBoundingClientRect().top;
-            const wordCenter =
-                wordRect.top - containerTop + wordRect.height / 2;
-            container.scrollTo({
-                top: Math.max(
+            const isVisible =
+                wordRect.bottom > containerRect.top &&
+                wordRect.top < containerRect.bottom;
+            if (!isVisible) {
+                cancelPendingAnchorSync();
+                const wordCenter =
+                    wordRect.top - containerRect.top + wordRect.height / 2;
+                const previousScrollTop = container.scrollTop;
+                const nextScrollTop = Math.max(
                     0,
-                    container.scrollTop +
-                        wordCenter -
-                        container.clientHeight / 2,
-                ),
-            });
+                    previousScrollTop + wordCenter - container.clientHeight / 2,
+                );
+                if (nextScrollTop !== previousScrollTop) {
+                    scrollSourceRef.current = 'programmatic';
+                    container.scrollTo({ top: nextScrollTop });
+                    if (container.scrollTop === previousScrollTop) {
+                        scrollSourceRef.current = 'user';
+                    }
+                }
+            }
         }
-        updatePosition(!didScrollToAnchor);
-    }, [anchor, cancelPendingAnchorSync, idPrefix, layout, updatePosition]);
+        updatePosition(false);
+    }, [anchor, cancelPendingAnchorSync, layout, updatePosition]);
 
     return {
         containerRef,
