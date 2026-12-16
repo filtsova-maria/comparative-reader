@@ -203,6 +203,7 @@ const SimilarDocumentResults = ({
                     title={title}
                     anchor={segments[0]?.anchor ?? 0}
                     compact
+                    showRemoveButton
                 />
             </div>
             <ol className="m-0 list-none space-y-1 p-0">

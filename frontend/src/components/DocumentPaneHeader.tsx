@@ -171,6 +171,7 @@ export const DocumentPaneHeader = ({
                     title={title ?? documentId}
                     anchor={anchor}
                     search={search}
+                    showRemoveButton
                 />
             )}
         </header>

@@ -7,16 +7,30 @@ import {
     type PropsWithChildren,
 } from 'react';
 
+export const BOOKMARK_COLORS = [
+    { name: 'Grey', value: 'grey', hex: '#555555' },
+    { name: 'Yellow', value: 'yellow', hex: '#ffb000' },
+    { name: 'Orange', value: 'orange', hex: '#fe6100' },
+    { name: 'Red', value: 'red', hex: '#dc267f' },
+    { name: 'Blue', value: 'blue', hex: '#648fff' },
+] as const;
+
+export type BookmarkColor = (typeof BOOKMARK_COLORS)[number]['value'];
+export const DEFAULT_BOOKMARK_COLOR: BookmarkColor = 'grey';
+
 export interface Bookmark {
     documentId: string;
     title: string;
     anchor: number;
     search: string;
+    color: BookmarkColor;
 }
 
 interface BookmarkContextValue {
     bookmarks: Bookmark[];
     toggleBookmark: (bookmark: Bookmark) => void;
+    removeBookmark: (documentId: string) => void;
+    updateBookmarkColor: (documentId: string, color: BookmarkColor) => void;
     updateBookmarkState: (
         documentId: string,
         anchor: number,
@@ -62,6 +76,9 @@ export function parseBookmarks(stored: string | null): Bookmark[] {
                             : 0,
                     search:
                         typeof value.search === 'string' ? value.search : '',
+                    color: isBookmarkColor(value.color)
+                        ? value.color
+                        : DEFAULT_BOOKMARK_COLOR,
                 },
             ];
         });
@@ -69,6 +86,10 @@ export function parseBookmarks(stored: string | null): Bookmark[] {
         console.error('Could not parse saved bookmarks.', error);
         return [];
     }
+}
+
+function isBookmarkColor(value: unknown): value is BookmarkColor {
+    return BOOKMARK_COLORS.some((color) => color.value === value);
 }
 
 function readBookmarks(): Bookmark[] {
@@ -101,6 +122,25 @@ export function BookmarkProvider({ children }: PropsWithChildren) {
         );
     }, []);
 
+    const removeBookmark = useCallback((documentId: string) => {
+        setBookmarks((current) =>
+            current.filter((bookmark) => bookmark.documentId !== documentId),
+        );
+    }, []);
+
+    const updateBookmarkColor = useCallback(
+        (documentId: string, color: BookmarkColor) => {
+            setBookmarks((current) =>
+                current.map((bookmark) =>
+                    bookmark.documentId === documentId
+                        ? { ...bookmark, color }
+                        : bookmark,
+                ),
+            );
+        },
+        [],
+    );
+
     const updateBookmarkState = useCallback(
         (documentId: string, anchor: number, search: string) => {
             setBookmarks((current) =>
@@ -117,7 +157,13 @@ export function BookmarkProvider({ children }: PropsWithChildren) {
 
     return (
         <BookmarkContext.Provider
-            value={{ bookmarks, toggleBookmark, updateBookmarkState }}
+            value={{
+                bookmarks,
+                toggleBookmark,
+                removeBookmark,
+                updateBookmarkColor,
+                updateBookmarkState,
+            }}
         >
             {children}
         </BookmarkContext.Provider>

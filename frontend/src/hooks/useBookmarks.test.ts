@@ -11,6 +11,7 @@ describe('parseBookmarks', () => {
                         title: 'Testimony',
                         anchor: 42,
                         search: 'important phrase',
+                        color: 'blue',
                     },
                 ]),
             ),
@@ -20,6 +21,7 @@ describe('parseBookmarks', () => {
                 title: 'Testimony',
                 anchor: 42,
                 search: 'important phrase',
+                color: 'blue',
             },
         ]);
     });
@@ -30,7 +32,35 @@ describe('parseBookmarks', () => {
                 JSON.stringify([{ documentId: '123', title: 'Testimony' }]),
             ),
         ).toEqual([
-            { documentId: '123', title: 'Testimony', anchor: 0, search: '' },
+            {
+                documentId: '123',
+                title: 'Testimony',
+                anchor: 0,
+                search: '',
+                color: 'yellow',
+            },
+        ]);
+    });
+
+    it('uses the default color for an unsupported saved color', () => {
+        expect(
+            parseBookmarks(
+                JSON.stringify([
+                    {
+                        documentId: '123',
+                        title: 'Testimony',
+                        color: 'purple',
+                    },
+                ]),
+            ),
+        ).toEqual([
+            {
+                documentId: '123',
+                title: 'Testimony',
+                anchor: 0,
+                search: '',
+                color: 'yellow',
+            },
         ]);
     });
 

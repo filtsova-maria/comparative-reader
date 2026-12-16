@@ -164,6 +164,7 @@ const ReaderContent = () => {
             <BookmarkTabs
                 sourceDocumentId={source.id}
                 activeDocumentId={target.id}
+                isActiveDocumentRendered={!similaritySelection}
                 onOpen={handleOpenBookmark}
             />
             <div className="mx-auto max-w-screen-2xl px-4 pb-6 lg:h-[calc(100vh-3.25rem)]">

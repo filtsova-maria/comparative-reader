@@ -1,3 +1,5 @@
+import { faXmark } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useEffect, useRef, useState } from 'react';
 import { useBookmarks, type Bookmark } from '../hooks/useBookmarks';
 import { BookmarkToggle } from './BookmarkToggle';
@@ -5,6 +7,7 @@ import { BookmarkToggle } from './BookmarkToggle';
 interface BookmarkTabsProps {
     sourceDocumentId: string;
     activeDocumentId: string;
+    isActiveDocumentRendered: boolean;
     onOpen: (bookmark: Bookmark) => void;
 }
 
@@ -17,15 +20,17 @@ function bookmarkLabel(title: string, documentId: string): string {
 export const BookmarkTabs = ({
     sourceDocumentId,
     activeDocumentId,
+    isActiveDocumentRendered,
     onOpen,
 }: BookmarkTabsProps) => {
-    const { bookmarks } = useBookmarks();
+    const { bookmarks, removeBookmark } = useBookmarks();
     const [isMoreOpen, setIsMoreOpen] = useState(false);
     const moreRef = useRef<HTMLDivElement>(null);
     const availableBookmarks = bookmarks.filter(
         (bookmark) =>
             bookmark.documentId !== sourceDocumentId &&
-            bookmark.documentId !== activeDocumentId,
+            (bookmark.documentId !== activeDocumentId ||
+                !isActiveDocumentRendered),
     );
     const visibleBookmarks = availableBookmarks.slice(0, 3);
     const hasMore = availableBookmarks.length > 3;
@@ -71,12 +76,20 @@ export const BookmarkTabs = ({
                     {visibleBookmarks.map((bookmark) => (
                         <li
                             key={bookmark.documentId}
-                            className="flex h-full min-w-0 max-w-64 flex-1 items-center overflow-hidden rounded-b border border-gray-300 bg-white"
+                            className="flex h-full min-w-0 max-w-64 flex-1 items-center rounded-b border border-gray-300 bg-white"
                         >
                             <button
                                 type="button"
                                 onClick={() => onOpen(bookmark)}
                                 className="min-w-0 flex-1 truncate px-3 text-left text-xs hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+                                aria-label={bookmarkLabel(
+                                    bookmark.title,
+                                    bookmark.documentId,
+                                )}
+                                title={bookmarkLabel(
+                                    bookmark.title,
+                                    bookmark.documentId,
+                                )}
                             >
                                 <span className="block truncate">
                                     {bookmarkLabel(
@@ -92,6 +105,21 @@ export const BookmarkTabs = ({
                                 search={bookmark.search}
                                 compact
                             />
+                            <button
+                                type="button"
+                                aria-label={`Remove bookmark for ${bookmark.title}`}
+                                title="Remove bookmark"
+                                onClick={() =>
+                                    removeBookmark(bookmark.documentId)
+                                }
+                                className="grid h-7 w-7 shrink-0 place-items-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+                            >
+                                <FontAwesomeIcon
+                                    icon={faXmark}
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5"
+                                />
+                            </button>
                         </li>
                     ))}
                 </ul>
@@ -140,6 +168,23 @@ export const BookmarkTabs = ({
                                                 search={bookmark.search}
                                                 compact
                                             />
+                                            <button
+                                                type="button"
+                                                aria-label={`Remove bookmark for ${bookmark.title}`}
+                                                title="Remove bookmark"
+                                                onClick={() =>
+                                                    removeBookmark(
+                                                        bookmark.documentId,
+                                                    )
+                                                }
+                                                className="grid h-8 w-8 shrink-0 place-items-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+                                            >
+                                                <FontAwesomeIcon
+                                                    icon={faXmark}
+                                                    aria-hidden="true"
+                                                    className="h-3.5 w-3.5"
+                                                />
+                                            </button>
                                         </li>
                                     ))}
                                 </ul>
