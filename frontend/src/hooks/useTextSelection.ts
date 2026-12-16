@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState, type RefObject } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type RefObject,
+} from 'react';
 
 export const MIN_SELECTION_CHARS = 3;
 export const MAX_SELECTION_CHARS = 2000;
@@ -21,6 +27,17 @@ export interface TextSelection {
 export interface SelectionKeyword {
     id: number;
     label: string;
+}
+
+export type TextSelectionChangeHandler = (
+    selection: string,
+    keywords: SelectionKeyword[],
+    entityIds: string[],
+) => void;
+
+interface UseTextSelectionOptions {
+    documentId: string;
+    onSelectionChange?: TextSelectionChangeHandler;
 }
 
 function sentenceElementAt(
@@ -94,12 +111,14 @@ function selectionMetadata(
 /** Track the text selected inside `containerRef`, committed on pointer/key up. */
 export function useTextSelection(
     containerRef: RefObject<HTMLElement | null>,
+    { documentId, onSelectionChange }: UseTextSelectionOptions,
 ): [TextSelection, () => void, (text: string) => void] {
     const [selection, setSelection] = useState<TextSelection>({
         text: '',
         keywords: [],
         entityIds: [],
     });
+    const previousDocumentId = useRef(documentId);
 
     useEffect(() => {
         const commit = () => {
@@ -137,6 +156,20 @@ export function useTextSelection(
         () => setSelection({ text: '', keywords: [], entityIds: [] }),
         [],
     );
+    useEffect(() => {
+        if (previousDocumentId.current !== documentId) {
+            previousDocumentId.current = documentId;
+            clear();
+            onSelectionChange?.('', [], []);
+            return;
+        }
+        onSelectionChange?.(
+            selection.text,
+            selection.keywords,
+            selection.entityIds,
+        );
+    }, [clear, documentId, onSelectionChange, selection]);
+
     const restore = useCallback(
         (text: string) => {
             const container = containerRef.current;

@@ -1,16 +1,13 @@
 import { useLocation } from 'react-router';
-import {
-    useTestimonyData,
-    useTestimonyMetadata,
-    useTestimonySearch,
-} from '../api/queries';
+import { useTestimonyData, useTestimonyMetadata } from '../api/queries';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useReaderPaneUrlState } from '../hooks/useReaderUrlState';
+import { useSearchOccurrences } from '../hooks/useSearchOccurrences';
 import { parseReaderUrl, type ReaderRole } from '../readerUrl';
 import { TestimonyDocument } from './TestimonyDocument';
 import { DocumentPaneHeader } from './DocumentPaneHeader';
 import { SearchResultsPopover } from './SearchResultsPopover';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SimilarSegmentHit } from '../api/types';
 import {
     useTextSelection,
@@ -51,7 +48,6 @@ export const DocumentPane = ({
     const testimonyQuery = useTestimonyData(docId);
     const refetchTestimony = testimonyQuery.refetch;
     const metadataQuery = useTestimonyMetadata(docId);
-    const searchQuery = useTestimonySearch(docId, debouncedSearch);
     const [isSwitchingDocument, setIsSwitchingDocument] = useState(true);
     const isDocumentLoading =
         Boolean(docId) &&
@@ -64,80 +60,25 @@ export const DocumentPane = ({
     const { target } = parseReaderUrl(new URLSearchParams(location.search));
     const showTargetPicker = role === 'source' && !target.id;
     const textRef = useRef<HTMLDivElement>(null);
-    const [selection, clearSelection, restoreSelection] =
-        useTextSelection(textRef);
-    const previousDocumentId = useRef(docId);
-    const searchOccurrenceKey = `${docId}\u0000${debouncedSearch}`;
-    const [searchOccurrenceState, setSearchOccurrenceState] = useState<{
-        key: string;
-        index: number | null;
-    }>({ key: '', index: null });
-    const searchOccurrences = useMemo(
-        () =>
-            hasCurrentSearch && searchQuery.isSuccess
-                ? searchQuery.data.hits.flatMap((hit, hitIndex) =>
-                      hit.ranges.map((range) => ({
-                          hitIndex,
-                          idx: hit.idx,
-                          anchor: hit.anchor,
-                          range,
-                      })),
-                  )
-                : [],
-        [hasCurrentSearch, searchQuery.data, searchQuery.isSuccess],
-    );
-    const currentSearchOccurrenceIndex =
-        searchOccurrenceState.key === searchOccurrenceKey
-            ? searchOccurrenceState.index
-            : null;
-    const matchingSearchOccurrenceIndex = searchOccurrences.findIndex(
-        (occurrence) => occurrence.anchor === anchor,
-    );
-    const effectiveSearchOccurrenceIndex =
-        currentSearchOccurrenceIndex ??
-        (searchOccurrences.length > 0
-            ? matchingSearchOccurrenceIndex >= 0
-                ? matchingSearchOccurrenceIndex
-                : 0
-            : null);
-    const currentSearchOccurrence =
-        effectiveSearchOccurrenceIndex === null
-            ? undefined
-            : searchOccurrences[effectiveSearchOccurrenceIndex];
-    const navigateSearchOccurrence = useCallback(
-        (direction: -1 | 1) => {
-            if (searchOccurrences.length === 0) {
-                return;
-            }
-            const currentIndex = effectiveSearchOccurrenceIndex ?? 0;
-            const nextIndex =
-                (currentIndex + direction + searchOccurrences.length) %
-                searchOccurrences.length;
-            setSearchOccurrenceState({
-                key: searchOccurrenceKey,
-                index: nextIndex,
-            });
-            onAnchorChange(searchOccurrences[nextIndex].anchor);
-        },
-        [
-            effectiveSearchOccurrenceIndex,
-            onAnchorChange,
-            searchOccurrenceKey,
-            searchOccurrences,
-        ],
-    );
-    const selectSearchHit = useCallback(
-        (hitIndex: number) => {
-            const occurrenceIndex = searchOccurrences.findIndex(
-                (occurrence) => occurrence.hitIndex === hitIndex,
-            );
-            setSearchOccurrenceState({
-                key: searchOccurrenceKey,
-                index: occurrenceIndex >= 0 ? occurrenceIndex : null,
-            });
-        },
-        [searchOccurrenceKey, searchOccurrences],
-    );
+    const [, , restoreSelection] = useTextSelection(textRef, {
+        documentId: docId,
+        onSelectionChange,
+    });
+    const {
+        searchQuery,
+        searchOccurrences,
+        currentSearchOccurrenceIndex,
+        currentSearchOccurrence,
+        navigateSearchOccurrence,
+        selectSearchHit,
+    } = useSearchOccurrences(docId, debouncedSearch, anchor, onAnchorChange);
+    const visibleSearchOccurrences = hasCurrentSearch ? searchOccurrences : [];
+    const visibleSearchOccurrenceIndex = hasCurrentSearch
+        ? currentSearchOccurrenceIndex
+        : null;
+    const visibleSearchOccurrence = hasCurrentSearch
+        ? currentSearchOccurrence
+        : undefined;
     useEffect(() => {
         if (!docId) {
             return;
@@ -154,19 +95,6 @@ export const DocumentPane = ({
             isCurrentDocument = false;
         };
     }, [docId, refetchTestimony]);
-    useEffect(() => {
-        if (previousDocumentId.current !== docId) {
-            previousDocumentId.current = docId;
-            clearSelection();
-            onSelectionChange?.('', [], []);
-            return;
-        }
-        onSelectionChange?.(
-            selection.text,
-            selection.keywords,
-            selection.entityIds,
-        );
-    }, [clearSelection, docId, onSelectionChange, selection]);
     useEffect(() => {
         if (selectionToRestore) {
             restoreSelection(selectionToRestore.text);
@@ -195,8 +123,8 @@ export const DocumentPane = ({
                     anchor={anchor}
                     search={search}
                     onSearchChange={onSearchChange}
-                    searchOccurrenceCount={searchOccurrences.length}
-                    currentSearchOccurrence={effectiveSearchOccurrenceIndex}
+                    searchOccurrenceCount={visibleSearchOccurrences.length}
+                    currentSearchOccurrence={visibleSearchOccurrenceIndex}
                     onPreviousSearchOccurrence={() =>
                         navigateSearchOccurrence(-1)
                     }
@@ -229,10 +157,10 @@ export const DocumentPane = ({
                                     : undefined
                             }
                             currentSearchOccurrence={
-                                currentSearchOccurrence
+                                visibleSearchOccurrence
                                     ? {
-                                          idx: currentSearchOccurrence.idx,
-                                          range: currentSearchOccurrence.range,
+                                          idx: visibleSearchOccurrence.idx,
+                                          range: visibleSearchOccurrence.range,
                                       }
                                     : undefined
                             }
