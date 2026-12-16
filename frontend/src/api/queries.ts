@@ -93,6 +93,8 @@ export function useTestimonyData(id: string) {
         queryKey: ['testimony-data', id] as const,
         queryFn: ({ signal }) => getTestimonyData(id, signal),
         enabled: Boolean(id),
+        staleTime: Infinity,
+        refetchOnWindowFocus: false,
     });
 }
 

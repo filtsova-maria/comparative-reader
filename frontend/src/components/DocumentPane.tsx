@@ -7,7 +7,7 @@ import { parseReaderUrl, type ReaderRole } from '../readerUrl';
 import { TestimonyDocument } from './TestimonyDocument';
 import { DocumentPaneHeader } from './DocumentPaneHeader';
 import { SearchResultsPopover } from './SearchResultsPopover';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { SimilarSegmentHit } from '../api/types';
 import {
     useTextSelection,
@@ -46,14 +46,8 @@ export const DocumentPane = ({
     const location = useLocation();
     const debouncedSearch = useDebouncedValue(search.trim(), 300);
     const testimonyQuery = useTestimonyData(docId);
-    const refetchTestimony = testimonyQuery.refetch;
     const metadataQuery = useTestimonyMetadata(docId);
-    const [isSwitchingDocument, setIsSwitchingDocument] = useState(true);
-    const isDocumentLoading =
-        Boolean(docId) &&
-        (isSwitchingDocument ||
-            testimonyQuery.isPending ||
-            testimonyQuery.isFetching);
+    const isDocumentLoading = Boolean(docId) && testimonyQuery.isPending;
     const hasCurrentSearch =
         Boolean(debouncedSearch) && search.trim() === debouncedSearch;
     const testimonyName = metadataQuery.data?.Bio.FullName;
@@ -79,22 +73,6 @@ export const DocumentPane = ({
     const visibleSearchOccurrence = hasCurrentSearch
         ? currentSearchOccurrence
         : undefined;
-    useEffect(() => {
-        if (!docId) {
-            return;
-        }
-
-        let isCurrentDocument = true;
-        refetchTestimony().then(() => {
-            if (isCurrentDocument) {
-                setIsSwitchingDocument(false);
-            }
-        });
-
-        return () => {
-            isCurrentDocument = false;
-        };
-    }, [docId, refetchTestimony]);
     useEffect(() => {
         if (selectionToRestore) {
             restoreSelection(selectionToRestore.text);
@@ -143,33 +121,31 @@ export const DocumentPane = ({
                     Could not load testimony: {testimonyQuery.error.message}
                 </p>
             )}
-            {testimonyQuery.isSuccess &&
-                !isSwitchingDocument &&
-                !testimonyQuery.isFetching && (
-                    <div className="lg:min-h-0 lg:flex-1">
-                        <TestimonyDocument
-                            data={testimonyQuery.data}
-                            anchor={anchor}
-                            role={role}
-                            searchHits={
-                                hasCurrentSearch && searchQuery.isSuccess
-                                    ? searchQuery.data.hits
-                                    : undefined
-                            }
-                            currentSearchOccurrence={
-                                visibleSearchOccurrence
-                                    ? {
-                                          idx: visibleSearchOccurrence.idx,
-                                          range: visibleSearchOccurrence.range,
-                                      }
-                                    : undefined
-                            }
-                            highlightedExcerpt={highlightedExcerpt}
-                            onAnchorChange={onAnchorChange}
-                            textRef={textRef}
-                        />
-                    </div>
-                )}
+            {testimonyQuery.isSuccess && (
+                <div className="lg:min-h-0 lg:flex-1">
+                    <TestimonyDocument
+                        data={testimonyQuery.data}
+                        anchor={anchor}
+                        role={role}
+                        searchHits={
+                            hasCurrentSearch && searchQuery.isSuccess
+                                ? searchQuery.data.hits
+                                : undefined
+                        }
+                        currentSearchOccurrence={
+                            visibleSearchOccurrence
+                                ? {
+                                      idx: visibleSearchOccurrence.idx,
+                                      range: visibleSearchOccurrence.range,
+                                  }
+                                : undefined
+                        }
+                        highlightedExcerpt={highlightedExcerpt}
+                        onAnchorChange={onAnchorChange}
+                        textRef={textRef}
+                    />
+                </div>
+            )}
         </section>
     );
 };
