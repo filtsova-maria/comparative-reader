@@ -86,91 +86,108 @@ export const BrowseView = ({
     };
 
     return (
-        <div className="mx-auto max-w-5xl px-4 py-8">
-            <h1 className="text-2xl font-semibold">Pick a {mode} document</h1>
-            <BrowseFilters
-                search={search}
-                language={language}
-                location={location}
-                languages={languagesQuery.data ?? []}
-                languagesLoading={languagesQuery.isPending}
-                onSearchChange={changeSearch}
-                onLanguageChange={changeLanguage}
-                onLocationChange={changeLocation}
-            />
+        <div className="mx-auto flex h-screen max-w-5xl flex-col px-4 py-8">
+            <h1 className="shrink-0 text-2xl font-semibold">
+                Pick a {mode} document
+            </h1>
+            <div className="shrink-0">
+                <BrowseFilters
+                    search={search}
+                    language={language}
+                    location={location}
+                    languages={languagesQuery.data ?? []}
+                    languagesLoading={languagesQuery.isPending}
+                    onSearchChange={changeSearch}
+                    onLanguageChange={changeLanguage}
+                    onLocationChange={changeLocation}
+                />
+            </div>
 
-            {languagesQuery.isError && (
-                <p role="alert" className="my-4 text-red-700">
-                    Could not load languages: {languagesQuery.error.message}
-                </p>
-            )}
-
-            {testimoniesQuery.isPending && (
-                <p className="my-4">Loading testimonies...</p>
-            )}
-            {testimoniesQuery.isError && (
-                <p role="alert" className="my-4 text-red-700">
-                    Could not load testimonies: {testimoniesQuery.error.message}
-                </p>
-            )}
-            {testimonyCountQuery.isError && (
-                <p role="alert" className="my-4 text-red-700">
-                    Could not count testimonies:{' '}
-                    {testimonyCountQuery.error.message}
-                </p>
-            )}
-            {testimoniesQuery.isSuccess &&
-                (visibleTestimonies.length === 0 ? (
-                    <p className="my-4">No testimonies match your search.</p>
-                ) : (
-                    <ul className="m-0 grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] list-none gap-3 p-0">
-                        {pageTestimonies.map((testimony) => (
-                            <TestimonyCard
-                                key={testimony.id}
-                                testimony={testimony}
-                                onSelect={onDocumentSelect}
-                                onExcerptSelect={(docId, anchor) =>
-                                    onExcerptSelect(
-                                        docId,
-                                        anchor,
-                                        activeFilters.search,
-                                    )
-                                }
-                            />
-                        ))}
-                    </ul>
-                ))}
-
-            {testimoniesQuery.isSuccess &&
-                visibleTestimonies.length > 0 &&
-                (page > 0 || hasNextPage) && (
-                    <nav
-                        aria-label="Testimony result pages"
-                        className="mt-6 flex items-center justify-center gap-4"
-                    >
-                        <button
-                            type="button"
-                            onClick={() => setPage((current) => current - 1)}
-                            disabled={page === 0 || testimoniesQuery.isFetching}
-                            className="rounded border border-gray-400 bg-white px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            Previous page
-                        </button>
-                        <span aria-live="polite">
-                            Page {page + 1} out of {pageCount ?? '…'}
-                        </span>
-                        <button
-                            type="button"
-                            onClick={() => setPage((current) => current + 1)}
-                            disabled={
-                                !hasNextPage || testimoniesQuery.isFetching
-                            }
-                            className="rounded border border-gray-400 bg-white px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            Next page
-                        </button>
-                    </nav>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+                {languagesQuery.isError && (
+                    <p role="alert" className="my-4 text-red-700">
+                        Could not load languages: {languagesQuery.error.message}
+                    </p>
                 )}
+
+                {testimoniesQuery.isPending && (
+                    <p className="my-4">Loading testimonies...</p>
+                )}
+                {testimoniesQuery.isError && (
+                    <p role="alert" className="my-4 text-red-700">
+                        Could not load testimonies:{' '}
+                        {testimoniesQuery.error.message}
+                    </p>
+                )}
+                {testimonyCountQuery.isError && (
+                    <p role="alert" className="my-4 text-red-700">
+                        Could not count testimonies:{' '}
+                        {testimonyCountQuery.error.message}
+                    </p>
+                )}
+                {testimoniesQuery.isSuccess &&
+                    (visibleTestimonies.length === 0 ? (
+                        <p className="my-4">
+                            No testimonies match your search.
+                        </p>
+                    ) : (
+                        <ul className="m-0 grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] list-none gap-3 p-0">
+                            {pageTestimonies.map((testimony) => (
+                                <TestimonyCard
+                                    key={testimony.id}
+                                    testimony={testimony}
+                                    onSelect={onDocumentSelect}
+                                    onExcerptSelect={(docId, anchor) =>
+                                        onExcerptSelect(
+                                            docId,
+                                            anchor,
+                                            activeFilters.search,
+                                        )
+                                    }
+                                />
+                            ))}
+                        </ul>
+                    ))}
+            </div>
+
+            <div className="flex h-16 shrink-0 items-center justify-center">
+                {testimoniesQuery.isSuccess &&
+                    visibleTestimonies.length > 0 &&
+                    (page > 0 || hasNextPage) && (
+                        <nav
+                            aria-label="Testimony result pages"
+                            className="flex items-center justify-center gap-4"
+                        >
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setPage((current) => current - 1)
+                                }
+                                disabled={
+                                    page === 0 || testimoniesQuery.isFetching
+                                }
+                                className="rounded border border-gray-400 bg-white px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                Previous page
+                            </button>
+                            <span aria-live="polite">
+                                Page {page + 1} out of {pageCount ?? '…'}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setPage((current) => current + 1)
+                                }
+                                disabled={
+                                    !hasNextPage || testimoniesQuery.isFetching
+                                }
+                                className="rounded border border-gray-400 bg-white px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                Next page
+                            </button>
+                        </nav>
+                    )}
+            </div>
         </div>
     );
 };
