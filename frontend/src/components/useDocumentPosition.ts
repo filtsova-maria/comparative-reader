@@ -6,6 +6,12 @@ interface DocumentPosition {
     seconds: number;
 }
 
+interface PositionSnapshot {
+    layout: DocumentLayout;
+    anchor: number;
+    position: DocumentPosition | null;
+}
+
 interface UseDocumentPositionProps {
     layout: DocumentLayout;
     anchor: number;
@@ -28,13 +34,26 @@ export function useDocumentPosition({
     const anchorSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
         null,
     );
-    const [currentPosition, setCurrentPosition] =
-        useState<DocumentPosition | null>(() => {
-            const firstWord = layout.words[0];
-            return firstWord
-                ? { tape: firstWord.tape, seconds: firstWord.seconds }
-                : null;
-        });
+    const [positionSnapshot, setPositionSnapshot] = useState<PositionSnapshot>(
+        () => {
+            const word = layout.words[anchor] ?? layout.words[0];
+            return {
+                layout,
+                anchor,
+                position: word
+                    ? { tape: word.tape, seconds: word.seconds }
+                    : null,
+            };
+        },
+    );
+    const anchorWord = layout.words[anchor] ?? layout.words[0];
+    const anchorPosition = anchorWord
+        ? { tape: anchorWord.tape, seconds: anchorWord.seconds }
+        : null;
+    const currentPosition =
+        positionSnapshot.layout === layout && positionSnapshot.anchor === anchor
+            ? positionSnapshot.position
+            : anchorPosition;
 
     const cancelPendingAnchorSync = useCallback(() => {
         if (anchorSyncTimeoutRef.current !== null) {
@@ -98,13 +117,25 @@ export function useDocumentPosition({
                 }
             }
 
-            setCurrentPosition((current) =>
-                current?.tape === word.tape && current.seconds === word.seconds
-                    ? current
-                    : { tape: word.tape, seconds: word.seconds },
-            );
+            if (syncAnchor) {
+                setPositionSnapshot((current) =>
+                    current.layout === layout &&
+                    current.anchor === anchor &&
+                    current.position?.tape === word.tape &&
+                    current.position.seconds === word.seconds
+                        ? current
+                        : {
+                              layout,
+                              anchor,
+                              position: {
+                                  tape: word.tape,
+                                  seconds: word.seconds,
+                              },
+                          },
+                );
+            }
         },
-        [layout, scheduleAnchorSync],
+        [anchor, layout, scheduleAnchorSync],
     );
     const updateCurrentPosition = useCallback(() => {
         if (scrollSourceRef.current === 'programmatic') {
@@ -142,7 +173,6 @@ export function useDocumentPosition({
         if (wordElementsRef.current.length === 0) {
             cancelPendingAnchorSync();
             lastWordIndexRef.current = null;
-            setCurrentPosition(null);
         }
     }, [cancelPendingAnchorSync, layout]);
 
@@ -162,17 +192,13 @@ export function useDocumentPosition({
         if (word) {
             const containerRect = container.getBoundingClientRect();
             const wordRect = word.getBoundingClientRect();
-            const isVisible =
-                wordRect.bottom > containerRect.top &&
-                wordRect.top < containerRect.bottom;
-            if (!isVisible) {
+            const offsetFromTop = wordRect.top - containerRect.top;
+            if (Math.abs(offsetFromTop) > 1) {
                 cancelPendingAnchorSync();
-                const wordCenter =
-                    wordRect.top - containerRect.top + wordRect.height / 2;
                 const previousScrollTop = container.scrollTop;
                 const nextScrollTop = Math.max(
                     0,
-                    previousScrollTop + wordCenter - container.clientHeight / 2,
+                    previousScrollTop + offsetFromTop,
                 );
                 if (nextScrollTop !== previousScrollTop) {
                     scrollSourceRef.current = 'programmatic';
