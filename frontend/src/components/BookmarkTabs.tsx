@@ -5,7 +5,6 @@ import { BookmarkToggle } from './BookmarkToggle';
 interface BookmarkTabsProps {
     sourceDocumentId: string;
     activeDocumentId: string;
-    isActiveDocumentRendered: boolean;
     onOpen: (bookmark: Bookmark) => void;
 }
 
@@ -15,10 +14,51 @@ function bookmarkLabel(title: string, documentId: string): string {
         : documentId;
 }
 
+interface BookmarkNavigationButtonProps {
+    bookmark: Bookmark;
+    activeDocumentId: string;
+    onOpen: (bookmark: Bookmark) => void;
+    onNavigate?: () => void;
+    compact?: boolean;
+}
+
+function BookmarkNavigationButton({
+    bookmark,
+    activeDocumentId,
+    onOpen,
+    onNavigate,
+    compact = false,
+}: BookmarkNavigationButtonProps) {
+    const isOpen = bookmark.documentId === activeDocumentId;
+    const label = bookmarkLabel(bookmark.title, bookmark.documentId);
+
+    return (
+        <button
+            type="button"
+            disabled={isOpen}
+            aria-current={isOpen ? 'page' : undefined}
+            aria-label={isOpen ? `${label} (open)` : label}
+            title={isOpen ? `${label} (open)` : label}
+            onClick={() => {
+                onOpen(bookmark);
+                onNavigate?.();
+            }}
+            className={
+                compact
+                    ? 'min-w-0 flex-1 truncate px-3 py-2 text-left text-sm text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:cursor-default disabled:text-gray-500'
+                    : `min-w-0 flex-1 truncate px-3 text-left text-xs text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 ${
+                          isOpen ? 'text-gray-500' : 'hover:bg-gray-50'
+                      }`
+            }
+        >
+            <span className="block min-w-0 truncate">{label}</span>
+        </button>
+    );
+}
+
 export const BookmarkTabs = ({
     sourceDocumentId,
     activeDocumentId,
-    isActiveDocumentRendered,
     onOpen,
 }: BookmarkTabsProps) => {
     const { bookmarks } = useBookmarks();
@@ -26,9 +66,8 @@ export const BookmarkTabs = ({
     const moreRef = useRef<HTMLDivElement>(null);
     const availableBookmarks = bookmarks.filter(
         (bookmark) =>
-            bookmark.documentId !== sourceDocumentId &&
-            (bookmark.documentId !== activeDocumentId ||
-                !isActiveDocumentRendered),
+            bookmark.documentId !== sourceDocumentId ||
+            bookmark.documentId === activeDocumentId,
     );
     const visibleBookmarks = availableBookmarks.slice(0, 3);
     const hasMore = availableBookmarks.length > 3;
@@ -74,28 +113,17 @@ export const BookmarkTabs = ({
                     {visibleBookmarks.map((bookmark) => (
                         <li
                             key={bookmark.documentId}
-                            className="flex h-full min-w-0 max-w-64 flex-1 items-center rounded-b border border-gray-300 bg-white"
+                            className={`flex h-full min-w-0 max-w-64 flex-1 items-center rounded-b border border-gray-300 ${
+                                bookmark.documentId === activeDocumentId
+                                    ? 'bg-gray-100'
+                                    : 'bg-white'
+                            }`}
                         >
-                            <button
-                                type="button"
-                                onClick={() => onOpen(bookmark)}
-                                className="min-w-0 flex-1 truncate px-3 text-left text-xs hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
-                                aria-label={bookmarkLabel(
-                                    bookmark.title,
-                                    bookmark.documentId,
-                                )}
-                                title={bookmarkLabel(
-                                    bookmark.title,
-                                    bookmark.documentId,
-                                )}
-                            >
-                                <span className="block truncate">
-                                    {bookmarkLabel(
-                                        bookmark.title,
-                                        bookmark.documentId,
-                                    )}
-                                </span>
-                            </button>
+                            <BookmarkNavigationButton
+                                bookmark={bookmark}
+                                activeDocumentId={activeDocumentId}
+                                onOpen={onOpen}
+                            />
                             <BookmarkToggle
                                 documentId={bookmark.documentId}
                                 title={bookmark.title}
@@ -129,21 +157,24 @@ export const BookmarkTabs = ({
                                     {availableBookmarks.map((bookmark) => (
                                         <li
                                             key={bookmark.documentId}
-                                            className="flex items-center rounded hover:bg-gray-50"
+                                            className={`flex items-center rounded ${
+                                                bookmark.documentId ===
+                                                activeDocumentId
+                                                    ? 'bg-gray-100'
+                                                    : 'hover:bg-gray-50'
+                                            }`}
                                         >
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    onOpen(bookmark);
-                                                    setIsMoreOpen(false);
-                                                }}
-                                                className="min-w-0 flex-1 truncate px-3 py-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
-                                            >
-                                                {bookmarkLabel(
-                                                    bookmark.title,
-                                                    bookmark.documentId,
-                                                )}
-                                            </button>
+                                            <BookmarkNavigationButton
+                                                bookmark={bookmark}
+                                                activeDocumentId={
+                                                    activeDocumentId
+                                                }
+                                                onOpen={onOpen}
+                                                onNavigate={() =>
+                                                    setIsMoreOpen(false)
+                                                }
+                                                compact
+                                            />
                                             <BookmarkToggle
                                                 documentId={bookmark.documentId}
                                                 title={bookmark.title}
