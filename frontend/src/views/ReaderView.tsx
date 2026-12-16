@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useReducer, useState } from 'react';
 import {
     faArrowLeft,
     faCircleQuestion,
@@ -20,20 +20,12 @@ import {
     ReaderUrlStateProvider,
     useReaderUrlState,
 } from '../hooks/useReaderUrlState';
-import type { ReaderRole } from '../readerUrl';
 import {
     hasTutorialBeenShown,
     markTutorialShown,
     TutorialWindow,
 } from '../components/TutorialWindow';
-
-interface SimilaritySelection {
-    role: ReaderRole;
-    documentId: string;
-    text: string;
-    keywords: SelectionKeyword[];
-    entityIds: string[];
-}
+import { initialReaderViewMode, readerViewReducer } from './readerViewState';
 
 const ReaderContent = () => {
     const {
@@ -42,19 +34,19 @@ const ReaderContent = () => {
         swapDocuments,
     } = useReaderUrlState();
     const { updateBookmarkState } = useBookmarks();
-    const [similaritySelection, setSimilaritySelection] =
-        useState<SimilaritySelection | null>(null);
-    const [highlightedExcerpt, setHighlightedExcerpt] =
-        useState<SimilarSegmentHit | null>(null);
-    const [lastSimilaritySelection, setLastSimilaritySelection] =
-        useState<SimilaritySelection | null>(null);
-    const [sourceSelectionRestore, setSourceSelectionRestore] = useState<{
-        text: string;
-        nonce: number;
-    } | null>(null);
+    const [viewMode, dispatch] = useReducer(
+        readerViewReducer,
+        initialReaderViewMode,
+    );
     const [isTutorialOpen, setIsTutorialOpen] = useState(
         () => !hasTutorialBeenShown(),
     );
+    const similaritySelection =
+        viewMode.type === 'similarity' ? viewMode.selection : null;
+    const selectionToRestore =
+        viewMode.type === 'similarity'
+            ? viewMode.selectionToRestore
+            : undefined;
 
     useEffect(() => {
         if (target.id) {
@@ -70,61 +62,50 @@ const ReaderContent = () => {
     const handleSourceSelection = useCallback(
         (text: string, keywords: SelectionKeyword[], entityIds: string[]) => {
             if (text) {
-                setSimilaritySelection({
-                    role: 'source',
-                    documentId: source.id,
-                    text,
-                    keywords,
-                    entityIds,
+                dispatch({
+                    type: 'selectionChanged',
+                    selection: {
+                        role: 'source',
+                        documentId: source.id,
+                        text,
+                        keywords,
+                        entityIds,
+                    },
                 });
             } else {
-                setSimilaritySelection((current) =>
-                    current?.role === 'source' ? null : current,
-                );
+                dispatch({ type: 'selectionCleared', role: 'source' });
             }
         },
         [source.id],
     );
-    const handleTargetSelection = useCallback(() => {
-        setSimilaritySelection((current) =>
-            current?.role === 'target' ? null : current,
-        );
-    }, []);
-    const handleOpenSimilar = useCallback(
-        (hit: SimilarSegmentHit) => {
-            setLastSimilaritySelection(similaritySelection);
-            setSimilaritySelection(null);
-            setHighlightedExcerpt(hit);
-            openTarget(hit.document_id, hit.anchor);
-        },
-        [openTarget, similaritySelection],
-    );
-    const handleCloseSimilar = useCallback(
-        () => setSimilaritySelection(null),
+    const handleTargetSelection = useCallback(
+        () => dispatch({ type: 'selectionCleared', role: 'target' }),
         [],
     );
-    const handleBackToSimilarity = useCallback(() => {
-        if (!lastSimilaritySelection) {
-            return;
-        }
-        setSourceSelectionRestore({
-            text: lastSimilaritySelection.text,
-            nonce: Date.now(),
-        });
-        setSimilaritySelection(lastSimilaritySelection);
-        setHighlightedExcerpt(null);
-    }, [lastSimilaritySelection]);
+    const handleOpenSimilar = useCallback(
+        (hit: SimilarSegmentHit) => {
+            dispatch({ type: 'openExcerpt', hit });
+            openTarget(hit.document_id, hit.anchor);
+        },
+        [openTarget],
+    );
+    const handleCloseSimilar = useCallback(
+        () => dispatch({ type: 'reset' }),
+        [],
+    );
+    const handleBackToSimilarity = useCallback(
+        () => dispatch({ type: 'returnToSimilarity' }),
+        [],
+    );
     const handleOpenBookmark = useCallback(
         (bookmark: Bookmark) => {
-            setSimilaritySelection(null);
-            setHighlightedExcerpt(null);
+            dispatch({ type: 'reset' });
             openTarget(bookmark.documentId, bookmark.anchor, bookmark.search);
         },
         [openTarget],
     );
     const handleSwapDocuments = useCallback(() => {
-        setSimilaritySelection(null);
-        setHighlightedExcerpt(null);
+        dispatch({ type: 'reset' });
         if (source.id) {
             updateBookmarkState(source.id, source.anchor, source.search);
         }
@@ -143,8 +124,10 @@ const ReaderContent = () => {
         updateBookmarkState,
     ]);
 
-    const hasSimilarityHighlight =
-        highlightedExcerpt?.document_id === target.id;
+    const canReturnToSimilarity =
+        viewMode.type === 'viewingExcerpt' &&
+        viewMode.hit.document_id === target.id &&
+        viewMode.returnTo !== null;
 
     return (
         <>
@@ -181,7 +164,7 @@ const ReaderContent = () => {
                         key={`source-${source.id}`}
                         role="source"
                         onSelectionChange={handleSourceSelection}
-                        selectionToRestore={sourceSelectionRestore ?? undefined}
+                        selectionToRestore={selectionToRestore}
                     />
                     {target.id && (
                         <div className="flex h-full flex-col items-center justify-center gap-2">
@@ -200,7 +183,7 @@ const ReaderContent = () => {
                             <button
                                 type="button"
                                 onClick={handleBackToSimilarity}
-                                disabled={!hasSimilarityHighlight}
+                                disabled={!canReturnToSimilarity}
                                 aria-label="Back to similar excerpts"
                                 title="Back to similar excerpts"
                                 className="grid h-8 w-8 place-items-center rounded border border-gray-400 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
@@ -228,8 +211,9 @@ const ReaderContent = () => {
                                 role="target"
                                 onSelectionChange={handleTargetSelection}
                                 highlightedExcerpt={
-                                    hasSimilarityHighlight
-                                        ? highlightedExcerpt
+                                    viewMode.type === 'viewingExcerpt' &&
+                                    viewMode.hit.document_id === target.id
+                                        ? viewMode.hit
                                         : undefined
                                 }
                             />

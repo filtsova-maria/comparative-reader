@@ -24,10 +24,7 @@ interface DocumentPaneProps {
         entityIds: string[],
     ) => void;
     highlightedExcerpt?: SimilarSegmentHit;
-    selectionToRestore?: {
-        text: string;
-        nonce: number;
-    };
+    selectionToRestore?: string;
 }
 
 const EMPTY_TESTIMONY_SENTENCES: TestimonySentence[] = [];
@@ -78,7 +75,7 @@ export const DocumentPane = ({
         : undefined;
     useEffect(() => {
         if (selectionToRestore) {
-            restoreSelection(selectionToRestore.text);
+            restoreSelection(selectionToRestore);
         }
     }, [restoreSelection, selectionToRestore]);
 
