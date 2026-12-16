@@ -133,13 +133,25 @@ export function useTextSelection(
     );
 
     useEffect(() => {
-        const commit = () => {
+        const commit = (event: PointerEvent | KeyboardEvent) => {
             const current = window.getSelection();
             const container = containerRef.current;
             if (
+                !container ||
+                (event.type === 'pointerup' &&
+                    (!(event.target instanceof Node) ||
+                        !container.contains(event.target))) ||
+                (event.type === 'keyup' &&
+                    event.target instanceof Element &&
+                    event.target.closest(
+                        'button, a, input, select, textarea, [contenteditable="true"], [role="button"]',
+                    ))
+            ) {
+                return;
+            }
+            if (
                 !current ||
                 current.isCollapsed ||
-                !container ||
                 !current.anchorNode ||
                 !current.focusNode ||
                 !container.contains(current.anchorNode) ||
