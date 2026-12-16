@@ -107,13 +107,7 @@ const DocumentSegment = memo(
         });
 
         return (
-            <span
-                data-segment-index={segment.idx}
-                data-keywords={JSON.stringify(
-                    segment.keywords.map(({ id, label }) => ({ id, label })),
-                )}
-                data-entity-ids={JSON.stringify(segment.entityIds)}
-            >
+            <span data-segment-index={segment.idx}>
                 {segment.dividerBefore && (
                     <hr className="my-4 border-gray-300" />
                 )}

@@ -49,7 +49,9 @@ describe('DocumentText', () => {
         ).toHaveLength(2);
         expect(markup).toContain('data-word-index="1"');
         expect(markup).toContain('data-word-index="2"');
-        expect(markup).toContain('data-entity-ids="[&quot;LOC_BERLIN&quot;]"');
+        expect(markup).toContain('data-segment-index="4"');
+        expect(markup).not.toContain('data-keywords=');
+        expect(markup).not.toContain('data-entity-ids=');
         expect(markup).not.toContain('<mark class="bg-blue-300"> </mark>');
     });
 

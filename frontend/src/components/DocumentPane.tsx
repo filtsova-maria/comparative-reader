@@ -8,7 +8,7 @@ import { TestimonyDocument } from './TestimonyDocument';
 import { DocumentPaneHeader } from './DocumentPaneHeader';
 import { SearchResultsPopover } from './SearchResultsPopover';
 import { useEffect, useRef } from 'react';
-import type { SimilarSegmentHit } from '../api/types';
+import type { SimilarSegmentHit, TestimonySentence } from '../api/types';
 import {
     useTextSelection,
     type SelectionKeyword,
@@ -29,6 +29,8 @@ interface DocumentPaneProps {
         nonce: number;
     };
 }
+
+const EMPTY_TESTIMONY_SENTENCES: TestimonySentence[] = [];
 
 export const DocumentPane = ({
     role,
@@ -57,6 +59,7 @@ export const DocumentPane = ({
     const [, , restoreSelection] = useTextSelection(textRef, {
         documentId: docId,
         onSelectionChange,
+        segments: testimonyQuery.data?.sentences ?? EMPTY_TESTIMONY_SENTENCES,
     });
     const {
         searchQuery,

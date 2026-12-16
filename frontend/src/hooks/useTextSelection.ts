@@ -1,10 +1,12 @@
 import {
     useCallback,
     useEffect,
+    useMemo,
     useRef,
     useState,
     type RefObject,
 } from 'react';
+import type { TestimonySentence } from '../api/types';
 
 export const MIN_SELECTION_CHARS = 3;
 export const MAX_SELECTION_CHARS = 2000;
@@ -38,7 +40,13 @@ export type TextSelectionChangeHandler = (
 interface UseTextSelectionOptions {
     documentId: string;
     onSelectionChange?: TextSelectionChangeHandler;
+    segments: TestimonySentence[];
 }
+
+type SelectionSegmentMetadata = Pick<
+    TestimonySentence,
+    'idx' | 'keywords' | 'entity_ids'
+>;
 
 function sentenceElementAt(
     node: Node,
@@ -49,9 +57,38 @@ function sentenceElementAt(
     return sentence && container.contains(sentence) ? sentence : null;
 }
 
+export function selectionMetadataForSegments(
+    segmentIndexes: number[],
+    segmentByIndex: ReadonlyMap<number, SelectionSegmentMetadata>,
+): Pick<TextSelection, 'keywords' | 'entityIds'> {
+    const keywords = new Map<number, SelectionKeyword>();
+    const entityIds = new Set<string>();
+    for (const segmentIndex of segmentIndexes) {
+        const segment = segmentByIndex.get(segmentIndex);
+        if (!segment) {
+            continue;
+        }
+        for (const keyword of segment.keywords) {
+            keywords.set(keyword.id, {
+                id: keyword.id,
+                label: keyword.label,
+            });
+        }
+        for (const entityId of segment.entity_ids ?? []) {
+            entityIds.add(entityId);
+        }
+    }
+
+    return {
+        keywords: [...keywords.values()],
+        entityIds: [...entityIds],
+    };
+}
+
 function selectionMetadata(
     selection: Selection,
     container: HTMLElement,
+    segmentByIndex: ReadonlyMap<number, SelectionSegmentMetadata>,
 ): Pick<TextSelection, 'keywords' | 'entityIds'> {
     if (selection.rangeCount === 0) {
         return { keywords: [], entityIds: [] };
@@ -62,56 +99,24 @@ function selectionMetadata(
     if (!firstSentence || !lastSentence) {
         return { keywords: [], entityIds: [] };
     }
-    const sentences = Array.from(
-        container.querySelectorAll<HTMLElement>('[data-segment-index]'),
-    );
-    const firstIndex = sentences.indexOf(firstSentence);
-    const lastIndex = sentences.indexOf(lastSentence);
-    const keywords = new Map<number, SelectionKeyword>();
-    const entityIds = new Set<string>();
-    for (const sentence of sentences.slice(firstIndex, lastIndex + 1)) {
-        const sentenceKeywords: unknown = JSON.parse(
-            sentence.dataset.keywords ?? '[]',
-        );
-        if (Array.isArray(sentenceKeywords)) {
-            for (const keyword of sentenceKeywords) {
-                if (
-                    typeof keyword === 'object' &&
-                    keyword !== null &&
-                    'id' in keyword &&
-                    typeof keyword.id === 'number' &&
-                    'label' in keyword &&
-                    typeof keyword.label === 'string'
-                ) {
-                    keywords.set(keyword.id, {
-                        id: keyword.id,
-                        label: keyword.label,
-                    });
-                }
-            }
+    const segmentIndexes: number[] = [];
+    let sentenceElement: HTMLElement | null = firstSentence;
+    while (sentenceElement) {
+        segmentIndexes.push(Number(sentenceElement.dataset.segmentIndex));
+        if (sentenceElement === lastSentence) {
+            break;
         }
-        const sentenceEntityIds: unknown = JSON.parse(
-            sentence.dataset.entityIds ?? '[]',
-        );
-        if (Array.isArray(sentenceEntityIds)) {
-            for (const entityId of sentenceEntityIds) {
-                if (typeof entityId === 'string') {
-                    entityIds.add(entityId);
-                }
-            }
-        }
+        sentenceElement =
+            sentenceElement.nextElementSibling as HTMLElement | null;
     }
 
-    return {
-        keywords: [...keywords.values()],
-        entityIds: [...entityIds],
-    };
+    return selectionMetadataForSegments(segmentIndexes, segmentByIndex);
 }
 
 /** Track the text selected inside `containerRef`, committed on pointer/key up. */
 export function useTextSelection(
     containerRef: RefObject<HTMLElement | null>,
-    { documentId, onSelectionChange }: UseTextSelectionOptions,
+    { documentId, onSelectionChange, segments }: UseTextSelectionOptions,
 ): [TextSelection, () => void, (text: string) => void] {
     const [selection, setSelection] = useState<TextSelection>({
         text: '',
@@ -119,6 +124,13 @@ export function useTextSelection(
         entityIds: [],
     });
     const previousDocumentId = useRef(documentId);
+    const segmentByIndex = useMemo(
+        () =>
+            new Map<number, SelectionSegmentMetadata>(
+                segments.map((segment) => [segment.idx, segment]),
+            ),
+        [segments],
+    );
 
     useEffect(() => {
         const commit = () => {
@@ -137,7 +149,11 @@ export function useTextSelection(
             }
             const text = normalizeSelection(current.toString());
             if (text) {
-                const metadata = selectionMetadata(current, container);
+                const metadata = selectionMetadata(
+                    current,
+                    container,
+                    segmentByIndex,
+                );
                 setSelection({
                     text,
                     ...metadata,
@@ -150,7 +166,7 @@ export function useTextSelection(
             document.removeEventListener('pointerup', commit);
             document.removeEventListener('keyup', commit);
         };
-    }, [containerRef]);
+    }, [containerRef, segmentByIndex]);
 
     const clear = useCallback(
         () => setSelection({ text: '', keywords: [], entityIds: [] }),
@@ -231,10 +247,10 @@ export function useTextSelection(
             current.addRange(range);
             setSelection({
                 text: query,
-                ...selectionMetadata(current, container),
+                ...selectionMetadata(current, container, segmentByIndex),
             });
         },
-        [containerRef],
+        [containerRef, segmentByIndex],
     );
     return [selection, clear, restore];
 }
