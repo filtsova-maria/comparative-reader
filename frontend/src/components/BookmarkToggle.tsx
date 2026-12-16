@@ -26,7 +26,6 @@ export const BookmarkToggle = ({
     anchor = 0,
     search = '',
     compact = false,
-    showRemoveButton = false,
 }: BookmarkToggleProps) => {
     const { bookmarks, toggleBookmark, removeBookmark, updateBookmarkColor } =
         useBookmarks();
@@ -107,7 +106,7 @@ export const BookmarkToggle = ({
                     }}
                 />
             </button>
-            {showRemoveButton && isBookmarked && (
+            {isBookmarked && (
                 <button
                     type="button"
                     aria-label={`Remove bookmark for ${title}`}

@@ -37,7 +37,7 @@ describe('parseBookmarks', () => {
                 title: 'Testimony',
                 anchor: 0,
                 search: '',
-                color: 'yellow',
+                color: 'grey',
             },
         ]);
     });
@@ -59,7 +59,7 @@ describe('parseBookmarks', () => {
                 title: 'Testimony',
                 anchor: 0,
                 search: '',
-                color: 'yellow',
+                color: 'grey',
             },
         ]);
     });
