@@ -119,10 +119,9 @@ class SimilarSegmentsTests(unittest.TestCase):
         keyword_query = query["query"]["bool"]["must"][0]["bool"]["should"][2][
             "nested"
         ]["query"]["function_score"]
-        self.assertEqual(
-            keyword_query["field_value_factor"]["field"],
-            "keywords.weight",
-        )
+        keyword_script = keyword_query["script_score"]["script"]
+        self.assertEqual(keyword_script["params"]["max_score"], 1)
+        self.assertIn("Math.max(0.0, Math.min(1.0", keyword_script["source"])
         self.os.get.assert_not_called()
         hit = response.json()["groups"][0]["segments"][0]
         self.assertEqual(hit["anchor"], 42)
@@ -141,11 +140,51 @@ class SimilarSegmentsTests(unittest.TestCase):
         self.assertEqual(
             should_clauses[1],
             {
-                "terms": {
-                    "entity_ids": ["LOC_BERLIN"],
+                "function_score": {
+                    "query": {
+                        "terms": {
+                            "entity_ids": ["LOC_BERLIN"],
+                        }
+                    },
+                    "script_score": {
+                        "script": {
+                            "source": (
+                                "int matched = 0; "
+                                "for (def entity_id : params.entity_ids) { "
+                                "if (doc['entity_ids'].contains(entity_id)) { matched++; } "
+                                "} "
+                                "return 1.0 * matched / params.max_score;"
+                            ),
+                            "params": {
+                                "entity_ids": ["LOC_BERLIN"],
+                                "max_score": 1,
+                            },
+                        }
+                    },
+                    "boost_mode": "replace",
                     "boost": 0.2,
                 }
             },
+        )
+
+    def test_score_components_are_normalized_by_query_size(self):
+        response = self.post(
+            source_entity_ids=["LOC_BERLIN", "PER_X"],
+            source_keyword_ids=[7, 8],
+        )
+
+        self.assertEqual(response.status_code, 200)
+        query = self.os.search.call_args.kwargs["body"]
+        should_clauses = query["query"]["bool"]["must"][0]["bool"]["should"]
+        entity_query = should_clauses[1]["function_score"]
+        keyword_query = should_clauses[2]["nested"]["query"]["function_score"]
+        self.assertEqual(
+            entity_query["script_score"]["script"]["params"]["max_score"],
+            2,
+        )
+        self.assertEqual(
+            keyword_query["script_score"]["script"]["params"]["max_score"],
+            2,
         )
 
     def test_missing_semantic_index_returns_service_unavailable(self):

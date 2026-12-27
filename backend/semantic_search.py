@@ -19,6 +19,8 @@ def build_similar_segments_query(
     """
     Constructs an OpenSearch hybrid query combining vector similarity,
     entity overlap, and nested keyword weights, collapsed by document.
+    Entity and keyword scores are normalized by query cardinality before
+    their boosts are applied.
     """
     knn_filters: list[dict[str, Any]] = [
         {
@@ -54,10 +56,31 @@ def build_similar_segments_query(
     ]
 
     if entity_ids:
+        query_entity_ids = sorted(set(entity_ids))
         should_clauses.append(
             {
-                "terms": {
-                    "entity_ids": entity_ids,
+                "function_score": {
+                    "query": {
+                        "terms": {
+                            "entity_ids": entity_ids,
+                        }
+                    },
+                    "script_score": {
+                        "script": {
+                            "source": (
+                                "int matched = 0; "
+                                "for (def entity_id : params.entity_ids) { "
+                                "if (doc['entity_ids'].contains(entity_id)) { matched++; } "
+                                "} "
+                                "return 1.0 * matched / params.max_score;"
+                            ),
+                            "params": {
+                                "entity_ids": query_entity_ids,
+                                "max_score": len(query_entity_ids),
+                            },
+                        }
+                    },
+                    "boost_mode": "replace",
                     "boost": entity_boost,
                 }
             }
@@ -76,9 +99,18 @@ def build_similar_segments_query(
                                     "keywords.id": keyword_ids,
                                 }
                             },
-                            "field_value_factor": {
-                                "field": "keywords.weight",
-                                "missing": 0,
+                            "script_score": {
+                                "script": {
+                                    "source": (
+                                        "double weight = doc['keywords.weight'].size() == 0 "
+                                        "? 0.0 : doc['keywords.weight'].value; "
+                                        "return Math.max(0.0, Math.min(1.0, "
+                                        "weight / params.max_score));"
+                                    ),
+                                    "params": {
+                                        "max_score": len(set(keyword_ids)),
+                                    },
+                                }
                             },
                             "boost_mode": "replace",
                         }
